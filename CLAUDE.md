@@ -760,8 +760,11 @@ For what's already built, read the code and `git log`. Next, in order:
    (rounded up to :00/:30) to the week's end changes; the pure `planWeek`: a block whose part in the window is exactly a
    wanted stretch is kept (its row untouched), every other block there is withdrawn and its parts outside the window written
    back, each remaining stretch becomes one block; teacher row `FOR UPDATE` (gated race test: without it the second save
-   gets 409); `week_changed` 409 on an overlap from elsewhere; answers with the week as GET shows it); [ ] 3c-2 the page
-   (tap cells, Save); [ ] 3d copy to next weeks.
+   gets 409); `week_changed` 409 on an overlap from elsewhere; answers with the week as GET shows it); [x] 3c-2 the page (`state.week.saved` / `draft`: Sets of open
+   half hours keyed "2026-12-08 09:30"; a tap toggles a key in draft, changed cells dashed; cells he may change (not past, not
+   booked) are `<button>`s with `aria-pressed`; Save → `draftStretches()` joins neighbours → PUT; Undo; leaving the week or the
+   page with changes asks first (`confirm`, `beforeunload`); keyboard focus kept on the toggled cell; checked in headless
+   Chrome: taps, undo, refused leave, save → 1 withdrawn + 2 added, keyboard); [ ] 3d copy to next weeks.
 
 Deliberately **not** building yet: a roles/permissions system (admins are one flag, see step 7), teacher payouts/splits, topics or
 levels on sessions, reviews, a message broker (the outbox table is the queue).

@@ -104,6 +104,7 @@
 
         <!-- The week at a glance: days as columns, half-hour rows (teacher.js renderWeek). -->
         <div class="week-chart">
+          <p class="muted small" data-i18n="weekHint"></p>
           <div class="week-nav">
             <button type="button" class="btn-secondary btn-small" data-action="week-prev" id="week-prev">‹</button>
             <span id="week-range" class="week-range"></span>
@@ -117,6 +118,12 @@
             <li><span class="swatch"></span><span data-i18n="weekClosed"></span></li>
             <li><span class="swatch is-busy"></span><span data-i18n="weekBooked"></span></li>
           </ul>
+          <!-- Shown once a cell has changed (renderWeek). -->
+          <div id="week-actions" class="week-actions" hidden>
+            <button type="button" class="btn-primary" data-action="week-save" id="week-save"></button>
+            <button type="button" class="btn-secondary" data-action="week-undo" id="week-undo"></button>
+          </div>
+          <p id="week-error" class="form-error" aria-live="polite"></p>
         </div>
 
         <ul id="block-list" class="block-list"></ul>

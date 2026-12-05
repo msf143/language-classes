@@ -26,7 +26,10 @@ const state = {
   // The weekly chart: GET /teacher/week. start = the week shown ("2026-12-07";
   // null = let the server pick this week); toToday = scroll today into view
   // after each load (on a phone only ~3 days fit).
-  week: { start: null, data: null, error: null, toToday: false },
+  // saved / draft: the open half hours, as keys like "2026-12-08 09:30": what
+  // the server has, and what the chart shows now (taps change draft only).
+  week: { start: null, data: null, error: null, toToday: false,
+          saved: new Set(), draft: new Set(), saving: false, saveError: null },
 };
 
 const statusEl = document.querySelector("#status");
@@ -86,12 +89,71 @@ async function loadWeek() {
   if (asked !== state.week.start) return;
   if (res.ok) {
     state.week.toToday = true;   // a new week: scroll to today, or to its start
-    state.week.data = res.data;
-    state.week.start = res.data.start;
+    setWeek(res.data);
     state.week.error = null;
   } else {
     state.week.error = { requestId: res.requestId };
   }
+  render();
+}
+
+// A week from the server: shown as it is, nothing changed yet.
+function setWeek(data) {
+  state.week.data = data;
+  state.week.start = data.start;
+  state.week.saved = openKeys(data);
+  state.week.draft = new Set(state.week.saved);
+  state.week.saveError = null;
+}
+
+// The open half hours of a week, as keys. Only whole half hours: a block on a
+// quarter hour (made before the half-hour grid) counts from the next half hour.
+function openKeys(data) {
+  const keys = new Set();
+  for (const d of data.days) {
+    for (const s of d.open) {
+      for (let m = Math.ceil(toMinutes(s.from) / 30) * 30; m + 30 <= toMinutes(s.to); m += 30) {
+        keys.add(`${d.date} ${toHHMM(m)}`);
+      }
+    }
+  }
+  return keys;
+}
+
+// The draft back as stretches for PUT /teacher/week: one day's keys in order,
+// neighbours joined ("09:00", "09:30" → 09:00-10:00; the last half hour ends "24:00").
+function draftStretches() {
+  const open = [];
+  for (const key of [...state.week.draft].sort()) {
+    const [date, from] = key.split(" ");
+    const last = open.at(-1);
+    if (last && last.date === date && last.to === from) last.to = toHHMM(toMinutes(from) + 30);
+    else open.push({ date, from, to: toHHMM(toMinutes(from) + 30) });
+  }
+  return open;
+}
+
+// Changed and not saved yet?
+function weekDirty() {
+  const { saved, draft } = state.week;
+  return saved.size !== draft.size || [...draft].some((k) => !saved.has(k));
+}
+
+async function saveWeek() {
+  state.week.saving = true;
+  state.week.saveError = null;
+  render();
+  const res = await api("PUT", "/teacher/week", { start: state.week.data.start, open: draftStretches() });
+  state.week.saving = false;
+  if (!res.ok) {
+    state.week.saveError = res.data?.code === "week_changed" ? { key: "weekChanged" }
+      : { key: "somethingWrong", requestId: res.requestId };
+    return render();
+  }
+  setWeek(res.data);   // the server's answer is the saved week
+  showToast(t("weekSaved"));
+  const blocks = await api("GET", "/teacher/availability");   // the list under the chart
+  if (blocks.ok) state.blocks = blocks.data;
   render();
 }
 
@@ -490,6 +552,8 @@ function utcOf(date) {
 }
 const dateText = (date, options) =>
   new Intl.DateTimeFormat(state.uiLang, { ...options, timeZone: "UTC" }).format(utcOf(date));
+const clockText = (min) => new Intl.DateTimeFormat(state.uiLang, { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "UTC" })
+  .format(Date.UTC(2000, 0, 1, 0, min));
 const hourText = (min) => new Intl.DateTimeFormat(state.uiLang, { hour: "numeric", hour12: true, timeZone: "UTC" })
   .format(Date.UTC(2000, 0, 1, min / 60));
 
@@ -508,18 +572,28 @@ function weekRows(days) {
   return rows;
 }
 
-// One cell: a half hour [from, to) of one day. Open when the whole half hour
-// is inside an open span; booked when any class touches it (booked wins: a
-// class inside open time is still a class). The class's name goes in the
-// cell where it starts, or in the top row if it started earlier.
+// One cell: a half hour [from, to) of one day. Open when its key is in the
+// draft; booked when any class touches it (booked wins: a class inside open
+// time is still a class). The class's name goes in the cell where it starts,
+// or in the top row if it started earlier. A cell he can change (not past, not
+// booked) is a button; aria-pressed tells a screen reader whether it's open.
 function weekCell(day, from, to, isTopRow, now) {
-  const open = day.open.some((s) => s.from <= from && to <= s.to);
+  const key = `${day.date} ${from}`;
+  const open = state.week.draft.has(key);
   const busy = day.busy.find((b) => b.from < to && from < b.to);
   const past = day.date < now.date || (day.date === now.date && to <= now.time);
   const cls = ["week-cell"];
   if (from.endsWith(":00")) cls.push("is-hour");
   if (busy) cls.push("is-busy"); else if (open) cls.push("is-open");
   if (past) cls.push("is-past");
+  if (open !== state.week.saved.has(key)) cls.push("is-changed");
+  if (!busy && !past) {
+    return h("button", {
+      type: "button", class: cls.join(" "), "data-action": "week-cell", "data-key": key,
+      "aria-pressed": String(open), disabled: state.week.saving ? "" : null,
+      "aria-label": `${dateText(day.date, { weekday: "long", month: "long", day: "numeric" })}, ${clockText(toMinutes(from))}: ${t(open ? "weekCellOpen" : "weekCellClosed")}`,
+    });
+  }
   let label = "";
   if (busy && (busy.from >= from || isTopRow)) {
     label = busy.kind === "group" ? (busy.title ?? "") : t("weekPrivate");
@@ -558,6 +632,18 @@ function renderWeek() {
     for (const d of days) cells.push(weekCell(d, from, to, m === rows[0], w.now));
   }
   grid.replaceChildren(...cells);
+
+  const dirty = weekDirty();
+  document.querySelector("#week-actions").hidden = !dirty && !state.week.saving;
+  const save = document.querySelector("#week-save");
+  save.textContent = t(state.week.saving ? "weekSaving" : "weekSave");
+  save.disabled = state.week.saving;
+  const undo = document.querySelector("#week-undo");
+  undo.textContent = t("weekUndo");
+  undo.disabled = state.week.saving;
+  const err = state.week.saveError;
+  document.querySelector("#week-error").textContent =
+    err ? t(err.key) + (err.requestId ? ` ${t("reference")}: ${err.requestId}` : "") : "";
 
   // After each load: today's column in view if it's this week, else the
   // week's start (it matters on a phone, where only ~3 days fit). Not on other
@@ -650,8 +736,19 @@ document.addEventListener("click", (e) => {
   if (handleLangClick(e)) return render();
   const action = e.target.closest("[data-action]")?.dataset.action;
   if (action === "withdraw") withdraw(e.target.closest("[data-block-id]").dataset.blockId);
+  if (action === "week-cell") {
+    const key = e.target.closest("[data-key]").dataset.key;
+    if (state.week.draft.has(key)) state.week.draft.delete(key); else state.week.draft.add(key);
+    render();   // UI-only change: nothing to fetch
+    // render() rebuilt the cells; from the keyboard (Enter/Space: a click with
+    // detail 0), put the focus back on the same cell so he doesn't lose his place.
+    if (e.detail === 0) document.querySelector(`[data-key="${key}"]`)?.focus();
+  }
+  if (action === "week-save" && !state.week.saving) saveWeek();
+  if (action === "week-undo") { state.week.draft = new Set(state.week.saved); state.week.saveError = null; render(); }
   if (action === "week-prev" || action === "week-next") {
-    if (!state.week.start) return;
+    if (!state.week.start || state.week.saving) return;
+    if (weekDirty() && !confirm(t("weekUnsaved"))) return;
     state.week.start = addDays(state.week.start, action === "week-prev" ? -7 : 7);
     loadWeek();
   }
@@ -688,6 +785,10 @@ document.addEventListener("submit", (e) => {
 
 render();
 load();
+
+// Closing or reloading the page with unsaved chart changes: the browser asks
+// first (it shows its own wording; ours can't be set).
+window.addEventListener("beforeunload", (e) => { if (weekDirty()) e.preventDefault(); });
 
 // Esc closes a <dialog> on its own; keep state in step ("close" doesn't bubble).
 cancelClassDialogEl.addEventListener("close", () => { state.cancelClass.open = false; });
