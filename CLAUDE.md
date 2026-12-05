@@ -740,7 +740,10 @@ For what's already built, read the code and `git log`. Next, in order:
    early" sentence gone from the main page, Book dialog and emails (`breakLineEN/ES` removed); `GET /policies` has
    `class_lengths` instead of `break_minutes`, the page says "Every class lasts 45 minutes and starts on the hour or half
    hour"; teacher profile: "Break after each class", "Private classes" with a hint);
-   [ ] 2 teachers land on the teacher page after signing in; [ ] 3 weekly availability chart on the teacher page.
+   [x] 2 teachers land on the teacher page right after signing in
+   (`state.justSignedIn`, set by the code, the link's `/#signed-in` and a passkey; `loadMe` sends a teacher (pending too) to
+   teacher.html with `location.assign`; a waiting friend invitation still wins; later visits to the main page stay; a teacher
+   signing in by email skips the main page's welcome and passkey offer: he adds a passkey in My Account); [ ] 3 weekly availability chart on the teacher page.
 
 Deliberately **not** building yet: a roles/permissions system (admins are one flag, see step 7), teacher payouts/splits, topics or
 levels on sessions, reviews, a message broker (the outbox table is the queue).

@@ -43,6 +43,7 @@ const state = {
   photoBusy: false,                // my photo: shrinking and uploading, or removing
   photoError: null,                // { key, requestId? } when the last attempt failed
   emailSignIn: false,              // signed in by email in this page just now (may offer a passkey)
+  justSignedIn: false,             // signed in just now, any way: a teacher then goes to his page
   offer: { open: false },          // is the passkey offer showing?
   welcome: {
     open: false,                   // is the one-time welcome showing? (opened by loadMe)
@@ -140,6 +141,15 @@ async function loadMe() {
         return;
       }
     } catch { /* storage blocked: nothing waiting */ }
+    // A teacher who has just signed in goes to his own page (decided 2026-12-05).
+    // Only right after signing in: coming back here later ("Back to classes")
+    // must stay here. assign, not replace: Back returns to this page.
+    if (state.justSignedIn && res.data.account.is_teacher) {
+      state.justSignedIn = false;
+      location.assign("teacher.html");
+      return;
+    }
+    state.justSignedIn = false;
     state.me = { ...res.data.account, balanceCents: res.data.balance_cents, learners: res.data.learners };
     if (!state.me.welcomed && !state.welcome.done) state.welcome.open = true;   // first visit: say hello once
     loadMyBookings();   // signed in: fetch the "My bookings" list too
@@ -255,6 +265,7 @@ async function verifyCode(code) {
     state.signin.open = false;
     state.signin.status = "idle";
     state.emailSignIn = true;
+    state.justSignedIn = true;
     showToast(t("signedInToast"));
     await loadMe();
     return;
@@ -1119,6 +1130,7 @@ async function finishPasskeySignin(cred) {
   if (res.ok) {
     state.signin.open = false;
     state.signin.status = "idle";
+    state.justSignedIn = true;
     showToast(t("signedInToast"));
     await loadMe();
     return;
@@ -1746,6 +1758,7 @@ if (location.hash === "#signin") {
 if (location.hash === "#signed-in") {   // from signin.html: signed in by the emailed link
   history.replaceState(null, "", location.pathname);
   state.emailSignIn = true;
+  state.justSignedIn = true;
 }
 if (location.hash === "#joined") {
   history.replaceState(null, "", location.pathname);
