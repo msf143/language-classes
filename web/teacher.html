@@ -133,25 +133,6 @@
           </div>
           <p id="week-copy-note" class="muted small" aria-live="polite"></p>
         </div>
-
-        <ul id="block-list" class="block-list"></ul>
-
-        <!-- Times are typed in the teacher's own time zone; the server converts them. -->
-        <form id="add-block" class="add-block" novalidate>
-          <h3 data-i18n="addTimes"></h3>
-          <div class="add-block-fields">
-            <label class="field"><span data-i18n="dateLabel"></span>
-              <input type="date" name="date" id="add-date" required></label>
-            <label class="field"><span data-i18n="fromLabel"></span>
-              <input type="time" name="from" step="1800" required></label>
-            <label class="field"><span data-i18n="toLabel"></span>
-              <input type="time" name="to" step="1800" required></label>
-            <label class="field"><span data-i18n="repeatLabel"></span>
-              <select name="repeat_weeks" id="add-repeat"></select></label>
-          </div>
-          <p id="add-error" class="form-error" aria-live="polite"></p>
-          <button type="submit" class="btn-primary" id="add-submit"></button>
-        </form>
       </section>
 
       <section class="teacher-section">

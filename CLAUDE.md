@@ -769,7 +769,9 @@ For what's already built, read the code and `git log`. Next, in order:
    replacing what was open in them, booked classes untouched; all weeks in one transaction via the shared `applyWeeks` (the PUT's
    transaction and teacher-row lock, moved; race test re-checked without the lock); page: "Same times in the following weeks"
    select + Copy, confirm first, disabled while there are unsaved changes; checked in headless Chrome). **Step 3 done.**
-   Open: the old block list and "Add Available Time" form under the chart may now be redundant.
+   Then (2026-12-05) the old block list and "Add Available Time" form were removed from the teacher page: the chart is
+   the one way to set his times. The API still has `POST`/`GET /teacher/availability` and `…/{id}/withdraw` (tested, unused
+   by the pages).
 
 Deliberately **not** building yet: a roles/permissions system (admins are one flag, see step 7), teacher payouts/splits, topics or
 levels on sessions, reviews, a message broker (the outbox table is the queue).

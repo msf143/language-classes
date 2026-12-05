@@ -1,4 +1,4 @@
-// Teacher dashboard: availability (publish / withdraw) and upcoming classes.
+// Teacher dashboard: profile, prices, the weekly availability chart, and classes.
 // Same pattern as app.js: one state object → render() → one click listener.
 // Times are shown in the teacher's own time zone (from his account), wherever
 // his browser happens to be; the server converts the times he types.
@@ -8,10 +8,7 @@ const state = {
   status: "loading",        // "loading" | "signedOut" | "notTeacher" | "error" | "ready"
   error: null,              // { requestId } when status is "error"
   me: null,                 // the account (with timezone)
-  blocks: [],               // GET /teacher/availability
   classes: [],              // GET /teacher/sessions
-  adding: false,            // a publish request is on its way
-  addError: null,           // { key } when the last publish failed
   profile: null,            // GET /teacher/profile (incl. allowed_lengths, max_break_minutes)
   photoBusy: false,         // shrinking and uploading, or removing
   photoError: null,         // { key, requestId? } when the last attempt failed
@@ -34,7 +31,6 @@ const state = {
 };
 
 const statusEl = document.querySelector("#status");
-const addFormEl = document.querySelector("#add-block");
 const profileFormEl = document.querySelector("#profile-form");
 const pricesFormEl = document.querySelector("#prices-form");
 const newClassFormEl = document.querySelector("#new-class");
@@ -63,18 +59,16 @@ async function load() {
   render();
 }
 
-// Both lists at once: the two requests run in parallel (Promise.all waits for both).
+// His classes and the week chart, side by side (Promise.all waits for both).
 async function loadSchedule() {
-  const [blocks, classes] = await Promise.all([
-    api("GET", "/teacher/availability"),
+  const [classes] = await Promise.all([
     api("GET", "/teacher/sessions"),
-    loadWeek(),   // the chart too; its own error shows inside the chart
+    loadWeek(),   // its own error shows inside the chart
   ]);
-  if (!blocks.ok || !classes.ok) {
+  if (!classes.ok) {
     state.status = "error";
-    state.error = { requestId: (blocks.ok ? classes : blocks).requestId };
+    state.error = { requestId: classes.requestId };
   } else {
-    state.blocks = blocks.data;
     state.classes = classes.data;
     state.status = "ready";
   }
@@ -153,8 +147,6 @@ async function saveWeek() {
   }
   setWeek(res.data);   // the server's answer is the saved week
   showToast(t("weekSaved"));
-  const blocks = await api("GET", "/teacher/availability");   // the list under the chart
-  if (blocks.ok) state.blocks = blocks.data;
   render();
 }
 
@@ -173,8 +165,6 @@ async function copyWeek() {
     return render();
   }
   showToast(t("weekCopied", n));
-  const blocks = await api("GET", "/teacher/availability");   // the list under the chart
-  if (blocks.ok) state.blocks = blocks.data;
   render();
 }
 
@@ -183,35 +173,6 @@ async function copyWeek() {
 function addDays(date, n) {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-}
-
-// Publish what the form says. FormData reads the inputs as typed (the form owns them).
-async function publish() {
-  const form = new FormData(addFormEl);
-  const body = {
-    date: form.get("date"), from: form.get("from"), to: form.get("to"),
-    repeat_weeks: Number(form.get("repeat_weeks")),
-  };
-  if (!body.date || !body.from || !body.to) {
-    state.addError = { key: "fillAll" };
-    return render();
-  }
-  state.adding = true;
-  state.addError = null;
-  render();
-  const res = await api("POST", "/teacher/availability", body);
-  state.adding = false;
-  if (res.ok) {
-    showToast(t("published", res.data.length));
-    addFormEl.reset();
-    await loadSchedule();
-    return;
-  }
-  state.addError =
-    res.data.code === "block_overlap" ? { key: "errBlockOverlap" } :
-    res.status === 400 ? { key: "errBlockInput" } :
-    { key: "somethingWrong", requestId: res.requestId };
-  render();
 }
 
 // ---------- profile ----------
@@ -485,16 +446,6 @@ function classTitle(c) {
     (c.target_language === "es" ? t("learnSpanish") : t("learnEnglish"));
 }
 
-async function withdraw(blockId) {
-  const res = await api("POST", `/teacher/availability/${blockId}/withdraw`);
-  if (!res.ok) {
-    showToast(`${t("somethingWrong")} ${t("reference")}: ${res.requestId}`);
-    return;
-  }
-  showToast(t("withdrawn"));
-  await loadSchedule();
-}
-
 // ---------- formatting, always in the teacher's time zone ----------
 
 function tz() { return state.me?.timezone || "UTC"; }
@@ -512,17 +463,6 @@ function dayKey(iso) {
     .format(new Date(iso));
 }
 
-// Group items by their day, keeping time order: [[dayISO, [items]], ...].
-function byDay(items, startOf) {
-  const groups = new Map();
-  for (const item of items) {
-    const key = dayKey(startOf(item));
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(item);
-  }
-  return [...groups.values()];
-}
-
 // ---------- rendering ----------
 
 function render() {
@@ -536,8 +476,6 @@ function render() {
   renderProfile();
   renderPrices();
   renderWeek();
-  renderBlocks();
-  renderAddForm();
   renderClasses();
   renderNewClassForm();
   renderCancelClass();
@@ -689,40 +627,6 @@ function renderWeek() {
   }
 }
 
-// One row per day: "Tuesday, October 27   9:00 AM – 12:00 PM [Withdraw]   6:00 PM – 9:00 PM [Withdraw]".
-function renderBlocks() {
-  const list = document.querySelector("#block-list");
-  if (state.blocks.length === 0) {
-    list.replaceChildren(h("li", { class: "muted" }, t("noAvailability")));
-    return;
-  }
-  list.replaceChildren(...byDay(state.blocks, (b) => b.starts_at).map((blocks) =>
-    h("li", { class: "day-row" },
-      h("span", { class: "day-name" }, dayText(blocks[0].starts_at)),
-      ...blocks.map((b) => h("span", { class: "time-chip", "data-block-id": b.id },
-        `${timeText(b.starts_at)} – ${timeText(b.ends_at)}`,
-        h("button", { type: "button", class: "chip-action", "data-action": "withdraw" }, t("withdraw")),
-      )),
-    )));
-}
-
-// The form's own inputs are never rebuilt (they keep what's typed); only the
-// labels on the repeat options, the earliest date, the button and the error.
-function renderAddForm() {
-  const repeat = document.querySelector("#add-repeat");
-  const chosen = repeat.value || "1";
-  repeat.replaceChildren(...Array.from({ length: 12 }, (_, i) =>
-    h("option", { value: String(i + 1) }, t("repeatWeeks", i + 1))));
-  repeat.value = chosen;
-  document.querySelector("#add-date").min = dayKey(new Date().toISOString());
-  const submit = document.querySelector("#add-submit");
-  submit.textContent = state.adding ? t("publishing") : t("publish");
-  submit.disabled = state.adding;
-  const err = state.addError;
-  document.querySelector("#add-error").textContent =
-    err ? t(err.key) + (err.requestId ? ` ${t("reference")}: ${err.requestId}` : "") : "";
-}
-
 function renderClasses() {
   const list = document.querySelector("#class-list");
   if (state.classes.length === 0) {
@@ -768,7 +672,6 @@ function showToast(message) {
 document.addEventListener("click", (e) => {
   if (handleLangClick(e)) return render();
   const action = e.target.closest("[data-action]")?.dataset.action;
-  if (action === "withdraw") withdraw(e.target.closest("[data-block-id]").dataset.blockId);
   if (action === "week-cell") {
     const key = e.target.closest("[data-key]").dataset.key;
     if (state.week.draft.has(key)) state.week.draft.delete(key); else state.week.draft.add(key);
@@ -812,9 +715,6 @@ document.addEventListener("submit", (e) => {
     if (state.cancelClass.status !== "sending") submitCancelClass();
     return;
   }
-  if (e.target !== addFormEl) return;
-  e.preventDefault();
-  if (!state.adding) publish();
 });
 
 render();
