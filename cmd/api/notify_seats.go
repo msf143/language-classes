@@ -110,23 +110,22 @@ func notifySeat(ctx context.Context, pool *pgxpool.Pool, send mailer, siteURL st
   For: %[4]s
   Booked by %[5]s (nothing to pay)
 
-%[11]s
-%[8]sYour bookings: %[6]s
+%[9]s
+Your bookings: %[6]s
 
 —
 
 ¡Hola, %[1]s! Ya estás en la clase.
 
   %[7]s
-  %[9]s
+  %[8]s
   Para: %[4]s
   Reservada por %[5]s (no tienes que pagar nada)
 
-%[12]s
-%[10]sTus reservas: %[6]s
+%[10]s
+Tus reservas: %[6]s
 `, friend.name, en, whenEN(f.startsAt, f.endsAt, friend.loc), e.LearnerName, f.payer.name, siteURL,
-				es, breakLineEN(f.breakMinutes), whenES(f.startsAt, f.endsAt, friend.loc), breakLineES(f.breakMinutes),
-				videoLineEN(f.meetingURL), videoLineES(f.meetingURL)),
+				es, whenES(f.startsAt, f.endsAt, friend.loc), videoLineEN(f.meetingURL), videoLineES(f.meetingURL)),
 		})
 
 	case "seat_left":

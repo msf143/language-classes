@@ -4,24 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"testing"
 )
 
 // GET /policies states the numbers the code enforces. In a fresh schema the
-// credit policy is the migration's (24 months, 30 days); the break is the
-// longest of the active teachers' (a retired teacher's doesn't count).
+// credit policy is the migration's (24 months, 30 days); every class is 45
+// minutes.
 func TestGetPolicies(t *testing.T) {
 	pool := migratedSchemaPool(t, 2)
-	ctx := context.Background()
-	for _, tc := range []struct {
-		buffer int
-		status string
-	}{{5, "active"}, {3, "active"}, {20, "inactive"}} {
-		id := newTeacher(t, pool)
-		if _, err := pool.Exec(ctx, `UPDATE teacher SET buffer_minutes = $2, status = $3 WHERE id = $1`, id, tc.buffer, tc.status); err != nil {
-			t.Fatal(err)
-		}
-	}
 
 	rec := call(getPolicies(pool), "GET", "/policies", nil)
 	var got policiesDTO
@@ -30,9 +21,9 @@ func TestGetPolicies(t *testing.T) {
 	}
 	want := policiesDTO{
 		FullRefundHours: 24, LateRefundPercent: 50, GroupMinStudents: 2, GroupDecisionHours: 24,
-		PrivateNoticeMinutes: 60, MaxPartySize: 4, BreakMinutes: 5, CreditExpireMonths: 24, CreditWarnDays: 30,
+		PrivateNoticeMinutes: 60, MaxPartySize: 4, ClassLengths: []int{45}, CreditExpireMonths: 24, CreditWarnDays: 30,
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) { // DeepEqual: a struct with a slice can't use ==
 		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
 }

@@ -736,8 +736,10 @@ For what's already built, read the code and `git log`. Next, in order:
    `newTeacher` keep {30,45,60} explicitly since booking reads lengths from the row); 1b gap + half hours: [x] 1b-1 server
    (`slotGrid` 30 min; `occupied` = class + `buffer_minutes`; private: class + gap inside a block; group classes on :00/:30
    with the gap; migration 000020 gap 15 for every teacher, default 15; seed; time inputs step 30 min; `TestGapAfterClass`,
-   checked to fail without the gap; test teachers from `newTeacher` have gap 0 explicitly); [ ] 1b-2 the words (the "may end
-   early" sentence on pages, emails and policies; the profile's break label; the lone "45 min" box);
+   checked to fail without the gap; test teachers from `newTeacher` have gap 0 explicitly); [x] 1b-2 the words (the "may end
+   early" sentence gone from the main page, Book dialog and emails (`breakLineEN/ES` removed); `GET /policies` has
+   `class_lengths` instead of `break_minutes`, the page says "Every class lasts 45 minutes and starts on the hour or half
+   hour"; teacher profile: "Break after each class", "Private classes" with a hint);
    [ ] 2 teachers land on the teacher page after signing in; [ ] 3 weekly availability chart on the teacher page.
 
 Deliberately **not** building yet: a roles/permissions system (admins are one flag, see step 7), teacher payouts/splits, topics or

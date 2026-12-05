@@ -56,7 +56,6 @@ type bookingFacts struct {
 	payer, teacher          person
 	attendees               string  // "Ana, Sofía"
 	cancelledBy             string  // from the event: "student", "system", ...
-	breakMinutes            int     // the teacher's break inside the class (teacher.buffer_minutes)
 	meetingURL              string  // the class's video room (session.meeting_url); "" = none yet
 	guests                  []guest // friends with people in the class (private classes, step 9)
 }
@@ -146,7 +145,7 @@ func loadBookingFacts(ctx context.Context, pool *pgxpool.Pool, bookingID string)
 		SELECT b.status, b.total_cents, b.refund_cents, b.currency,
 		       s.kind, s.target_language, s.title, s.starts_at, s.ends_at, COALESCE(s.meeting_url, ''),
 		       pa.display_name, pa.email, pa.timezone,
-		       ta.display_name, ta.email, ta.timezone, t.buffer_minutes,
+		       ta.display_name, ta.email, ta.timezone,
 		       COALESCE((SELECT string_agg(l.display_name, ', ' ORDER BY l.display_name)
 		                 FROM booking_attendee a JOIN learner l ON l.id = a.learner_id
 		                 WHERE a.booking_id = b.id AND a.status <> 'removed'), '')
@@ -159,7 +158,7 @@ func loadBookingFacts(ctx context.Context, pool *pgxpool.Pool, bookingID string)
 		Scan(&f.status, &f.totalCents, &f.refundCents, &f.currency,
 			&f.kind, &f.targetLanguage, &f.title, &f.startsAt, &f.endsAt, &f.meetingURL,
 			&f.payer.name, &f.payer.email, &payerZone,
-			&f.teacher.name, &f.teacher.email, &teacherZone, &f.breakMinutes,
+			&f.teacher.name, &f.teacher.email, &teacherZone,
 			&f.attendees)
 	f.payer.loc, f.teacher.loc = zone(payerZone), zone(teacherZone)
 	if err != nil {
@@ -209,8 +208,8 @@ func bookedEmails(f bookingFacts, siteURL string) (toPayer, toTeacher email) {
   For: %[4]s
   Paid: %[5]s
 
-%[12]s
-%[10]sYour bookings: %[6]s
+%[10]s
+Your bookings: %[6]s
 
 —
 
@@ -221,11 +220,11 @@ func bookedEmails(f bookingFacts, siteURL string) (toPayer, toTeacher email) {
   Para: %[4]s
   Pagado: %[9]s
 
-%[13]s
-%[11]sTus reservas: %[6]s
+%[11]s
+Tus reservas: %[6]s
 `, f.payer.name, en, whenEN(f.startsAt, f.endsAt, f.payer.loc), f.attendees, moneyEN(f.totalCents, f.currency),
 			siteURL, es, whenES(f.startsAt, f.endsAt, f.payer.loc), moneyES(f.totalCents, f.currency),
-			breakLineEN(f.breakMinutes), breakLineES(f.breakMinutes), videoLineEN(f.meetingURL), videoLineES(f.meetingURL)),
+			videoLineEN(f.meetingURL), videoLineES(f.meetingURL)),
 	}
 	toTeacher = email{
 		From: classesEmailFrom, To: f.teacher.email,
@@ -323,8 +322,8 @@ func reminderEmail(f bookingFacts, to person, attendees, siteURL string) email {
   %[3]s
   For: %[4]s
 
-%[10]s
-%[8]sYour bookings: %[5]s
+%[8]s
+Your bookings: %[5]s
 
 —
 
@@ -334,11 +333,10 @@ Hola, %[1]s: te recordamos que tu clase se acerca.
   %[7]s
   Para: %[4]s
 
-%[11]s
-%[9]sTus reservas: %[5]s
+%[9]s
+Tus reservas: %[5]s
 `, to.name, en, whenEN(f.startsAt, f.endsAt, to.loc), attendees, siteURL,
-			es, whenES(f.startsAt, f.endsAt, to.loc), breakLineEN(f.breakMinutes), breakLineES(f.breakMinutes),
-			videoLineEN(f.meetingURL), videoLineES(f.meetingURL)),
+			es, whenES(f.startsAt, f.endsAt, to.loc), videoLineEN(f.meetingURL), videoLineES(f.meetingURL)),
 	}
 }
 
@@ -424,8 +422,6 @@ Reserva una clase: %[5]s
 	})
 }
 
-// breakLineEN / breakLineES: the "may end early" sentence with this class's
-// teacher's own break, as a line of its own; nothing when he takes none.
 // videoLineEN / videoLineES: how to join the class, or that the link is coming.
 func videoLineEN(meetingURL string) string {
 	if meetingURL == "" {
@@ -439,20 +435,6 @@ func videoLineES(meetingURL string) string {
 		return "El profesor te enviará el enlace de la videollamada antes de la clase."
 	}
 	return "Entra a la clase por video: " + meetingURL
-}
-
-func breakLineEN(minutes int) string {
-	if minutes <= 0 {
-		return ""
-	}
-	return fmt.Sprintf("Classes may end up to %d minutes early, so the teacher can take a short break between classes.\n", minutes)
-}
-
-func breakLineES(minutes int) string {
-	if minutes <= 0 {
-		return ""
-	}
-	return fmt.Sprintf("Las clases pueden terminar hasta %d minutos antes, para que el profesor tome un breve descanso entre clases.\n", minutes)
 }
 
 // className: the group class's title, or "Private class (Spanish)".

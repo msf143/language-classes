@@ -73,7 +73,7 @@ function sections() {
       t("polPrivateNotice", p.private_notice_minutes),
       t("polPrivateParty", p.max_party_size),
     ]],
-    ["polBreakTitle", [t("polBreak", p.break_minutes)]],
+    ["polBreakTitle", [t("polBreak", p.class_lengths.join(" / "))]],
     ["polCreditTitle", [
       t("polCreditPacks", packs.join(" · ")),
       t("polCreditExpiry", p.credit_expire_months),
