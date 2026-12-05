@@ -201,3 +201,55 @@ func TestPutTeacherWeekRace(t *testing.T) {
 		t.Errorf("%d open blocks, want 2 (Tuesday from the first save, Wednesday from the second)", n)
 	}
 }
+
+// POST /teacher/week/copy: the next weeks become the same as this one (same
+// weekdays, same wall-clock times), whatever was open in them before.
+func TestCopyTeacherWeek(t *testing.T) {
+	pool := testPool(t)
+	cookie, teacher := newSignedInTeacher(t, pool) // Bogotá
+	bogota := mustZone("America/Bogota")
+	now := time.Now().In(bogota)
+	monday := time.Date(now.Year(), now.Month(), now.Day()+7-(int(now.Weekday())+6)%7, 0, 0, 0, 0, bogota) // next week's
+	day := func(week, i int) string { return monday.AddDate(0, 0, 7*week+i).Format("2006-01-02") }
+	at := func(week, i, h int) time.Time { return monday.AddDate(0, 0, 7*week+i).Add(time.Duration(h) * time.Hour) }
+
+	addBlock(t, pool, teacher, at(0, 1, 9), at(0, 1, 12))  // source: Tuesday 9-12
+	addBlock(t, pool, teacher, at(0, 6, 22), at(0, 7, 0))  // and Sunday 22-24
+	addBlock(t, pool, teacher, at(1, 2, 18), at(1, 2, 20)) // week 1 had Wednesday 18-20: replaced
+	addBlock(t, pool, teacher, at(3, 4, 9), at(3, 4, 10))  // week 3 isn't copied to: kept
+
+	copyWeeks := func(body string) *httptest.ResponseRecorder {
+		return send(pool, copyTeacherWeek(pool), "POST", "/teacher/week/copy", body, "", cookie)
+	}
+	if rec := copyWeeks(`{"start": "` + day(0, 0) + `", "weeks": 2}`); rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	open := func(week int) string {
+		rec := send(pool, getTeacherWeek(pool), "GET", "/teacher/week?start="+day(week, 0), "", "", cookie)
+		var w weekDTO
+		json.Unmarshal(rec.Body.Bytes(), &w)
+		var s []string
+		for i, d := range w.Days {
+			for _, o := range d.Open {
+				s = append(s, fmt.Sprintf("%d %s-%s", i, o.From, o.To))
+			}
+		}
+		return strings.Join(s, ", ")
+	}
+	for week, want := range []string{"1 09:00-12:00, 6 22:00-24:00", "1 09:00-12:00, 6 22:00-24:00", "1 09:00-12:00, 6 22:00-24:00", "4 09:00-10:00"} {
+		if got := open(week); got != want {
+			t.Errorf("week %d: %q, want %q", week, got, want)
+		}
+	}
+
+	for name, body := range map[string]string{
+		"no weeks":      `{"start": "` + day(0, 0) + `", "weeks": 0}`,
+		"13 weeks":      `{"start": "` + day(0, 0) + `", "weeks": 13}`,
+		"not a date":    `{"start": "soon", "weeks": 1}`,
+		"unknown field": `{"start": "` + day(0, 0) + `", "weeks": 1, "overwrite": true}`,
+	} {
+		if rec := copyWeeks(body); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+}

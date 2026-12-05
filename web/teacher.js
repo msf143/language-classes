@@ -29,7 +29,8 @@ const state = {
   // saved / draft: the open half hours, as keys like "2026-12-08 09:30": what
   // the server has, and what the chart shows now (taps change draft only).
   week: { start: null, data: null, error: null, toToday: false,
-          saved: new Set(), draft: new Set(), saving: false, saveError: null },
+          saved: new Set(), draft: new Set(), saving: false, saveError: null,
+          copying: false },   // a copy-forward request is on its way
 };
 
 const statusEl = document.querySelector("#status");
@@ -152,6 +153,26 @@ async function saveWeek() {
   }
   setWeek(res.data);   // the server's answer is the saved week
   showToast(t("weekSaved"));
+  const blocks = await api("GET", "/teacher/availability");   // the list under the chart
+  if (blocks.ok) state.blocks = blocks.data;
+  render();
+}
+
+// Copy the saved week to the next n weeks (asks first: it replaces them).
+async function copyWeek() {
+  const n = Number(document.querySelector("#week-copy-weeks").value);
+  if (!confirm(t("weekCopyConfirm", n))) return;
+  state.week.copying = true;
+  state.week.saveError = null;
+  render();
+  const res = await api("POST", "/teacher/week/copy", { start: state.week.data.start, weeks: n });
+  state.week.copying = false;
+  if (!res.ok) {
+    state.week.saveError = res.data?.code === "week_changed" ? { key: "weekChanged" }
+      : { key: "somethingWrong", requestId: res.requestId };
+    return render();
+  }
+  showToast(t("weekCopied", n));
   const blocks = await api("GET", "/teacher/availability");   // the list under the chart
   if (blocks.ok) state.blocks = blocks.data;
   render();
@@ -641,6 +662,18 @@ function renderWeek() {
   const undo = document.querySelector("#week-undo");
   undo.textContent = t("weekUndo");
   undo.disabled = state.week.saving;
+  // Copy forward: the saved week only, so not while there are unsaved changes.
+  const select = document.querySelector("#week-copy-weeks");
+  const chosen = select.value || "1";
+  select.replaceChildren(...Array.from({ length: 12 }, (_, i) =>
+    h("option", { value: String(i + 1) }, t("weekCopyN", i + 1))));
+  select.value = chosen;
+  const copy = document.querySelector("#week-copy");
+  copy.textContent = t(state.week.copying ? "weekCopying" : "weekCopy");
+  copy.disabled = dirty || state.week.saving || state.week.copying;
+  select.disabled = copy.disabled;
+  document.querySelector("#week-copy-note").textContent = dirty ? t("weekCopySaveFirst") : "";
+
   const err = state.week.saveError;
   document.querySelector("#week-error").textContent =
     err ? t(err.key) + (err.requestId ? ` ${t("reference")}: ${err.requestId}` : "") : "";
@@ -745,6 +778,7 @@ document.addEventListener("click", (e) => {
     if (e.detail === 0) document.querySelector(`[data-key="${key}"]`)?.focus();
   }
   if (action === "week-save" && !state.week.saving) saveWeek();
+  if (action === "week-copy" && !state.week.copying && !weekDirty()) copyWeek();
   if (action === "week-undo") { state.week.draft = new Set(state.week.saved); state.week.saveError = null; render(); }
   if (action === "week-prev" || action === "week-next") {
     if (!state.week.start || state.week.saving) return;

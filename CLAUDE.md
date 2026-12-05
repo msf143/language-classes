@@ -66,7 +66,7 @@ cmd/api/            main.go    server wiring, middleware, shared helpers (writeJ
                     bookings_join.go friends: seat links, preview, join, leave
                     teacher.go requireTeacher, /teacher/availability (publish, list, withdraw)
                     teacher_week.go GET /teacher/week (the weekly chart's data: open + busy per day, in his zone)
-                    teacher_week_save.go PUT /teacher/week (save the chart's week: planWeek = the difference, pure)
+                    teacher_week_save.go PUT /teacher/week (planWeek = the difference, pure; applyWeeks), POST /teacher/week/copy
                     teacher_profile.go GET/PUT /teacher/profile (name, bio EN/ES, break, offered lengths)
                     teacher_prices.go GET/PUT /teacher/prices (versioned price_tier rows)
                     teacher_classes.go POST /teacher/sessions (new group class), POST /teacher/sessions/{id}/cancel
@@ -764,7 +764,12 @@ For what's already built, read the code and `git log`. Next, in order:
    half hours keyed "2026-12-08 09:30"; a tap toggles a key in draft, changed cells dashed; cells he may change (not past, not
    booked) are `<button>`s with `aria-pressed`; Save → `draftStretches()` joins neighbours → PUT; Undo; leaving the week or the
    page with changes asks first (`confirm`, `beforeunload`); keyboard focus kept on the toggled cell; checked in headless
-   Chrome: taps, undo, refused leave, save → 1 withdrawn + 2 added, keyboard); [ ] 3d copy to next weeks.
+   Chrome: taps, undo, refused leave, save → 1 withdrawn + 2 added, keyboard); [x] 3d copy to next weeks (`POST /teacher/week/copy {start, weeks 1-12}`:
+   the next weeks become the same as this saved one, same weekdays and wall-clock times (`onGrid` narrows old :15/:45 stretches),
+   replacing what was open in them, booked classes untouched; all weeks in one transaction via the shared `applyWeeks` (the PUT's
+   transaction and teacher-row lock, moved; race test re-checked without the lock); page: "Same times in the following weeks"
+   select + Copy, confirm first, disabled while there are unsaved changes; checked in headless Chrome). **Step 3 done.**
+   Open: the old block list and "Add Available Time" form under the chart may now be redundant.
 
 Deliberately **not** building yet: a roles/permissions system (admins are one flag, see step 7), teacher payouts/splits, topics or
 levels on sessions, reviews, a message broker (the outbox table is the queue).

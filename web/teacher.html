@@ -124,6 +124,14 @@
             <button type="button" class="btn-secondary" data-action="week-undo" id="week-undo"></button>
           </div>
           <p id="week-error" class="form-error" aria-live="polite"></p>
+
+          <!-- Copy this (saved) week forward: POST /teacher/week/copy. -->
+          <div class="week-copy">
+            <label class="field"><span data-i18n="weekCopyLabel"></span>
+              <select id="week-copy-weeks"></select></label>
+            <button type="button" class="btn-secondary" data-action="week-copy" id="week-copy"></button>
+          </div>
+          <p id="week-copy-note" class="muted small" aria-live="polite"></p>
         </div>
 
         <ul id="block-list" class="block-list"></ul>
