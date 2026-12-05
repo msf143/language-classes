@@ -132,6 +132,7 @@ func main() {
 	mux.HandleFunc("POST /teacher/availability", requireTeacher(pool, publishAvailability(pool)))
 	mux.HandleFunc("GET /teacher/availability", requireTeacher(pool, listAvailability(pool)))
 	mux.HandleFunc("GET /teacher/week", requireTeacher(pool, getTeacherWeek(pool)))
+	mux.HandleFunc("PUT /teacher/week", requireTeacher(pool, putTeacherWeek(pool)))
 	mux.HandleFunc("POST /teacher/availability/{id}/withdraw", requireTeacher(pool, withdrawAvailability(pool)))
 	mux.HandleFunc("GET /teacher/sessions", requireTeacher(pool, listTeacherSessions(pool)))
 	mux.HandleFunc("GET /teacher/profile", requireTeacher(pool, getTeacherProfile(pool)))

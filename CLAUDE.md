@@ -66,6 +66,7 @@ cmd/api/            main.go    server wiring, middleware, shared helpers (writeJ
                     bookings_join.go friends: seat links, preview, join, leave
                     teacher.go requireTeacher, /teacher/availability (publish, list, withdraw)
                     teacher_week.go GET /teacher/week (the weekly chart's data: open + busy per day, in his zone)
+                    teacher_week_save.go PUT /teacher/week (save the chart's week: planWeek = the difference, pure)
                     teacher_profile.go GET/PUT /teacher/profile (name, bio EN/ES, break, offered lengths)
                     teacher_prices.go GET/PUT /teacher/prices (versioned price_tier rows)
                     teacher_classes.go POST /teacher/sessions (new group class), POST /teacher/sessions/{id}/cancel
@@ -754,8 +755,13 @@ For what's already built, read the code and `git log`. Next, in order:
    6 AM-11 PM stretched to fit anything outside; cell open = the whole half hour inside an open span, booked = any class
    touches it (booked wins), past faded; text comparisons of "HH:MM"; on a phone ~3 days + sideways scroll, today scrolled
    into view after each load; a late answer for a week no longer shown is dropped; dark-theme colours `--open`,
-   `--closed-soft`; checked in headless Chrome: desktop, phone (es), dark); [ ] 3c tap to change (PUT the week: unchanged blocks kept, changed ones
-   withdrawn + new ones, one transaction); [ ] 3d copy to next weeks.
+   `--closed-soft`; checked in headless Chrome: desktop, phone (es), dark); 3c tap to change: [x] 3c-1 `PUT /teacher/week {start, open: [{date, from, to}]}`
+   (`cmd/api/teacher_week_save.go`; times in his zone on the half-hour grid, "24:00" = midnight; only the window from now
+   (rounded up to :00/:30) to the week's end changes; the pure `planWeek`: a block whose part in the window is exactly a
+   wanted stretch is kept (its row untouched), every other block there is withdrawn and its parts outside the window written
+   back, each remaining stretch becomes one block; teacher row `FOR UPDATE` (gated race test: without it the second save
+   gets 409); `week_changed` 409 on an overlap from elsewhere; answers with the week as GET shows it); [ ] 3c-2 the page
+   (tap cells, Save); [ ] 3d copy to next weeks.
 
 Deliberately **not** building yet: a roles/permissions system (admins are one flag, see step 7), teacher payouts/splits, topics or
 levels on sessions, reviews, a message broker (the outbox table is the queue).

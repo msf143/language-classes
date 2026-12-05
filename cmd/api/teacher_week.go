@@ -113,17 +113,22 @@ func getTeacherWeek(pool *pgxpool.Pool) http.HandlerFunc {
 			// Monday of this week: Go's Weekday has Sunday = 0, so Sunday goes back 6.
 			start = now.AddDate(0, 0, -(int(now.Weekday())+6)%7)
 		}
-		days := weekDays(start, loc)
-		week, err := loadWeek(r.Context(), pool, teacherFrom(r), days)
-		if err != nil {
-			logFrom(r).Error("teacher week: query failed", "err", err)
-			writeError(w, r, http.StatusInternalServerError, "could not load your week")
-			return
-		}
-		week.Start, week.TimeZone = days[0].Format("2006-01-02"), loc.String()
-		week.Now = weekMoment{now.Format("2006-01-02"), now.Format("15:04")}
-		writeJSON(w, http.StatusOK, week)
+		writeWeek(w, r, pool, teacherFrom(r), weekDays(start, loc), loc)
 	}
+}
+
+// writeWeek answers with the week as it is now (GET, and after a PUT).
+func writeWeek(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, teacherID string, days []time.Time, loc *time.Location) {
+	week, err := loadWeek(r.Context(), pool, teacherID, days)
+	if err != nil {
+		logFrom(r).Error("teacher week: query failed", "err", err)
+		writeError(w, r, http.StatusInternalServerError, "could not load your week")
+		return
+	}
+	now := time.Now().In(loc)
+	week.Start, week.TimeZone = days[0].Format("2006-01-02"), loc.String()
+	week.Now = weekMoment{now.Format("2006-01-02"), now.Format("15:04")}
+	writeJSON(w, http.StatusOK, week)
 }
 
 // loadWeek reads the teacher's open blocks and classes overlapping the week and
