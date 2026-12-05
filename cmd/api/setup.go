@@ -21,9 +21,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Lengths a new teacher offers for private classes, matching the prices the
-// teacher page asks for (the column's own default also has 90).
-var defaultOfferedDurations = []int{30, 45, 60}
+// Lengths a new teacher offers for private classes: every length there is.
+var defaultOfferedDurations = allowedLengths
 
 // runMakeTeacher parses the command's flags and makes the account a teacher.
 func runMakeTeacher(ctx context.Context, pool *pgxpool.Pool, args []string) error {

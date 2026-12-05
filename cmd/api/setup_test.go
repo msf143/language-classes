@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"testing"
 )
 
@@ -24,7 +25,7 @@ func TestMakeTeacher(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !first.newAccount || !first.newTeacher || first.email != "carlos@example.com" || name != "Carlos" ||
-		zone != "America/Bogota" || len(durations) != 3 || durations[2] != 60 {
+		zone != "America/Bogota" || !slices.Equal(durations, []int{45}) {
 		t.Errorf("first run: %+v, name %q, zone %q, lengths %v", first, name, zone, durations)
 	}
 

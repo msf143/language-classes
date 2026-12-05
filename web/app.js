@@ -11,7 +11,7 @@ const state = {
 
   private: {                       // the "Private classes" section (GET /private-slots)
     language: "es",                // which language to learn: "es" or "en"
-    minutes: 60,                   // class length: 30, 45 or 60
+    minutes: 45,                   // class length: every class is 45 minutes (decided 2026-12-05)
     status: "loading",             // "loading" | "ready" | "error"
     teachers: [],                  // [{ teacher_id, teacher_name, prices, slots }]
     picked: {},                    // each day's dropdown choice: { "teacher|day": starts_at }
@@ -1569,12 +1569,12 @@ document.addEventListener("click", (e) => {
 
   const privateBtn = e.target.closest("[data-private] button");
   if (privateBtn) {
+    // The only choice left here is the language (every class is 45 minutes), and
+    // it doesn't change which times are free: re-render, no fetch.
     const key = privateBtn.closest("[data-private]").dataset.private;
-    const value = key === "minutes" ? Number(privateBtn.dataset.value) : privateBtn.dataset.value;
-    if (state.private[key] === value) return;
-    state.private[key] = value;
-    // A new length means new times; the language doesn't change which times are free.
-    if (key === "minutes") loadPrivateSlots(); else render();
+    if (state.private[key] === privateBtn.dataset.value) return;
+    state.private[key] = privateBtn.dataset.value;
+    render();
     return;
   }
 

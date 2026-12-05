@@ -41,13 +41,13 @@ SELECT v.id::uuid, '01900000-0000-7000-8000-0000000000a1', v.kind, v.lang, v.aud
        v.min_seats, v.max_seats, v.status, v.reason
 FROM (VALUES
   -- id                                      kind       lang  audience  title                                   day hour mins min max   status       reason
-  ('01900000-0000-7000-8000-0000000000b1', 'group',   'es', 'adults', 'Conversational Spanish – Beginners',     1, 23, 60, 2, 8,    'scheduled', NULL),
-  ('01900000-0000-7000-8000-0000000000b2', 'group',   'en', 'adults', 'English Conversation – Intermediate',   2, 13, 60, 2, NULL, 'scheduled', NULL),
+  ('01900000-0000-7000-8000-0000000000b1', 'group',   'es', 'adults', 'Conversational Spanish – Beginners',     1, 23, 45, 2, 8,    'scheduled', NULL),
+  ('01900000-0000-7000-8000-0000000000b2', 'group',   'en', 'adults', 'English Conversation – Intermediate',   2, 13, 45, 2, NULL, 'scheduled', NULL),
   ('01900000-0000-7000-8000-0000000000b3', 'private', 'es', 'adults', NULL,                                     3, 15, 45, 1, 4,    'scheduled', NULL),
-  ('01900000-0000-7000-8000-0000000000b4', 'group',   'es', 'kids',   'Spanish for Kids',                       4, 21, 30, 2, 6,    'scheduled', NULL),
+  ('01900000-0000-7000-8000-0000000000b4', 'group',   'es', 'kids',   'Spanish for Kids',                       4, 21, 45, 2, 6,    'scheduled', NULL),
   ('01900000-0000-7000-8000-0000000000b7', 'group',   'es', 'all',    'Family Spanish – All Ages',              6, 16, 45, 2, 10,   'scheduled', NULL),
-  ('01900000-0000-7000-8000-0000000000b5', 'group',   'es', 'adults', 'Past class (should not appear)',        -1, 19, 60, 2, 8,    'completed', NULL),
-  ('01900000-0000-7000-8000-0000000000b6', 'group',   'en', 'adults', 'Cancelled class (should not appear)',    5, 18, 60, 2, 8,    'cancelled', 'under_minimum')
+  ('01900000-0000-7000-8000-0000000000b5', 'group',   'es', 'adults', 'Past class (should not appear)',        -1, 19, 45, 2, 8,    'completed', NULL),
+  ('01900000-0000-7000-8000-0000000000b6', 'group',   'en', 'adults', 'Cancelled class (should not appear)',    5, 18, 45, 2, 8,    'cancelled', 'under_minimum')
 ) AS v(id, kind, lang, audience, title, day, hr, mins, min_seats, max_seats, status, reason)
 CROSS JOIN LATERAL (
   SELECT date_trunc('day', now()) + v.day * interval '1 day' + v.hr * interval '1 hour' AS starts
@@ -75,7 +75,7 @@ ON CONFLICT (id) DO UPDATE SET   -- EXCLUDED = the row this INSERT tried to add
 INSERT INTO booking (id, session_id, payer_account_id, party_size,
                      price_per_person_cents, total_cents, idempotency_key) VALUES
   ('01900000-0000-7000-8000-0000000000d1', '01900000-0000-7000-8000-0000000000b1',
-   '01900000-0000-7000-8000-000000000002', 1, 800, 800, 'seed-1'),
+   '01900000-0000-7000-8000-000000000002', 1, 1200, 1200, 'seed-1'),
   ('01900000-0000-7000-8000-0000000000d2', '01900000-0000-7000-8000-0000000000b3',
    '01900000-0000-7000-8000-000000000003', 2, 1200, 2400, 'seed-2')
 ON CONFLICT (id) DO NOTHING;
@@ -90,12 +90,13 @@ INSERT INTO booking_attendee (id, booking_id, learner_id, invite_token, status) 
    NULL, 'seed-invite-token-1', 'invited')
 ON CONFLICT (id) DO NOTHING;
 
--- Group prices per person: $8 / $12 / $15 for 30 / 45 / 60 minutes, the same for every
--- party size (no family discount). IDs 01900000-...-000000000NMS: N=1, M=minutes, S=size.
+-- Group prices per person: $12 for a class (45 minutes, the only length), the same for
+-- every party size (no family discount). Prices for 30 and 60 minutes, which earlier
+-- seeds added, were closed by migration 000019. IDs 01900000-...-000000000NMS: N=1, M=minutes, S=size.
 INSERT INTO price_tier (id, teacher_id, kind, duration_minutes, party_size, price_per_person_cents)
 SELECT format('01900000-0000-7000-8000-%s', lpad((100000 + d.minutes * 10 + size)::text, 12, '0'))::uuid,
        '01900000-0000-7000-8000-0000000000a1', 'group', d.minutes, size, d.cents
-FROM (VALUES (30, 800), (45, 1200), (60, 1500)) AS d(minutes, cents)
+FROM (VALUES (45, 1200)) AS d(minutes, cents)
 CROSS JOIN generate_series(1, 4) AS size
 ON CONFLICT (id) DO NOTHING;
 
@@ -104,9 +105,7 @@ INSERT INTO price_tier (id, teacher_id, kind, duration_minutes, party_size, pric
 SELECT format('01900000-0000-7000-8000-%s', lpad((200000 + p.minutes * 10 + p.size)::text, 12, '0'))::uuid,
        '01900000-0000-7000-8000-0000000000a1', 'private', p.minutes, p.size, p.cents
 FROM (VALUES
-  (30, 1, 1500), (30, 2, 1200), (30, 3, 1000), (30, 4,  900),
-  (45, 1, 2000), (45, 2, 1600), (45, 3, 1400), (45, 4, 1200),
-  (60, 1, 2500), (60, 2, 2000), (60, 3, 1700), (60, 4, 1500)
+  (45, 1, 2000), (45, 2, 1600), (45, 3, 1400), (45, 4, 1200)
 ) AS p(minutes, size, cents)
 ON CONFLICT (id) DO NOTHING;
 

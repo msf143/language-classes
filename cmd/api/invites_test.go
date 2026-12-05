@@ -188,7 +188,7 @@ func TestAcceptInvite(t *testing.T) {
 		var teacherID string
 		pool.QueryRow(ctx, `SELECT t.id FROM teacher t JOIN account a ON a.id = t.account_id WHERE lower(a.email) = 'carlos@example.com'`).Scan(&teacherID)
 		pool.Exec(ctx, `INSERT INTO price_tier (id, teacher_id, kind, duration_minutes, party_size, price_per_person_cents)
-			VALUES ($1, $2, 'group', 60, 1, 1500)`, newUUIDv7(), teacherID)
+			VALUES ($1, $2, 'group', 45, 1, 1500)`, newUUIDv7(), teacherID)
 		rec := send(pool, createGroupClass(pool), "POST", "/teacher/sessions", classBody(96*time.Hour, nil), "", cookie)
 		var c struct{ ID string }
 		json.Unmarshal(rec.Body.Bytes(), &c)

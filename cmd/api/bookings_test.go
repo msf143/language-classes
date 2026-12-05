@@ -21,7 +21,11 @@ func newTeacher(t *testing.T, pool *pgxpool.Pool) string {
 	ctx := context.Background()
 	accountID, _ := newAccount(t, pool)
 	teacherID := newUUIDv7()
-	if _, err := pool.Exec(ctx, `INSERT INTO teacher (id, account_id) VALUES ($1, $2)`, teacherID, accountID); err != nil {
+	// Lengths spelled out: since migration 000019 the column's default is {45},
+	// but booking reads the lengths from this row and works the same for any of
+	// them, so these tests keep the lengths they were written with.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO teacher (id, account_id, offered_durations) VALUES ($1, $2, '{30,45,60}')`, teacherID, accountID); err != nil {
 		t.Fatal(err)
 	}
 	retireWhenDone(t, pool, teacherID)

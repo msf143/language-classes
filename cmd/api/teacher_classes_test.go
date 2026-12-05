@@ -13,11 +13,12 @@ import (
 )
 
 // signedInTeacherWithPrices: a signed-in teacher (Bogotá) with a group price
-// for 30 and 60 minutes, every party size; 45 has none.
+// for 45 minutes (the only length a new class may have) and 60 (what newSession
+// makes by default, for the tests that book one), every party size.
 func signedInTeacherWithPrices(t *testing.T, pool *pgxpool.Pool) (*http.Cookie, string) {
 	t.Helper()
 	cookie, teacherID := newSignedInTeacher(t, pool)
-	for _, minutes := range []int{30, 60} {
+	for _, minutes := range []int{45, 60} {
 		for size := 1; size <= maxPartySize; size++ {
 			if _, err := pool.Exec(context.Background(), `
 				INSERT INTO price_tier (id, teacher_id, kind, duration_minutes, party_size, price_per_person_cents)
@@ -36,7 +37,7 @@ func classBody(ahead time.Duration, changes map[string]any) string {
 	body := map[string]any{
 		"title": "Conversación", "target_language": "es", "audience": "adults",
 		"date": at.Format("2006-01-02"), "from": at.Format("15:04"),
-		"duration_minutes": 60, "min_seats": 2, "max_seats": 8,
+		"duration_minutes": 45, "min_seats": 2, "max_seats": 8,
 	}
 	for k, v := range changes {
 		body[k] = v
@@ -71,7 +72,7 @@ func TestCreateGroupClass(t *testing.T) {
 	json.Unmarshal(rec.Body.Bytes(), &created)
 	if n := count(t, pool, `
 		SELECT count(*) FROM session WHERE id = $1 AND teacher_id = $2 AND kind = 'group' AND status = 'scheduled'
-		  AND ends_at = starts_at + interval '60 minutes' AND occupied = tstzrange(starts_at, ends_at)
+		  AND ends_at = starts_at + interval '45 minutes' AND occupied = tstzrange(starts_at, ends_at)
 		  AND min_seats = 2 AND max_seats = 8 AND title = 'Conversación'
 		  AND extract(hour FROM starts_at AT TIME ZONE 'America/Bogota') = $3`,
 		created.ID, teacherID, created.StartsAt.In(mustZone("America/Bogota")).Hour()); n != 1 {
@@ -88,14 +89,13 @@ func TestCreateGroupClass(t *testing.T) {
 		{"unknown language", classBody(96*time.Hour, map[string]any{"target_language": "fr"}), 400, "invalid_class"},
 		{"unknown audience", classBody(96*time.Hour, map[string]any{"audience": "teens"}), 400, "invalid_class"},
 		{"not a date", classBody(96*time.Hour, map[string]any{"date": "next Tuesday"}), 400, "invalid_class"},
-		{"90 minutes", classBody(96*time.Hour, map[string]any{"duration_minutes": 90}), 400, "invalid_class"},
+		{"60 minutes (only 45 now)", classBody(96*time.Hour, map[string]any{"duration_minutes": 60}), 400, "invalid_class"},
 		{"minimum of 1", classBody(96*time.Hour, map[string]any{"min_seats": 1}), 400, "invalid_class"},
 		{"maximum below minimum", classBody(96*time.Hour, map[string]any{"min_seats": 4, "max_seats": 3}), 400, "invalid_class"},
 		{"maximum over 30", classBody(96*time.Hour, map[string]any{"max_seats": 31}), 400, "invalid_class"},
 		{"an unknown field", strings.Replace(classBody(96*time.Hour, nil), `"title"`, `"titel"`, 1), 400, ""},
 		{"only 30 hours ahead", classBody(30*time.Hour, nil), 409, "too_soon"},
-		{"no group price for 45 minutes", classBody(120*time.Hour, map[string]any{"duration_minutes": 45}), 409, "no_price"},
-		{"overlaps his first class", classBody(96*time.Hour, map[string]any{"duration_minutes": 30}), 409, "class_overlap"},
+		{"overlaps his first class", classBody(96*time.Hour, map[string]any{"title": "Otra"}), 409, "class_overlap"},
 	}
 	for _, tt := range tests {
 		rec := createClass(t, pool, cookie, tt.body)
@@ -103,6 +103,12 @@ func TestCreateGroupClass(t *testing.T) {
 			t.Errorf("%s: %d %s, want %d %s", tt.name, rec.Code, rec.Body, tt.wantStatus, tt.wantCode)
 		}
 	}
+	t.Run("a teacher with no group price", func(t *testing.T) {
+		noPrices, _ := newSignedInTeacher(t, pool)
+		if rec := createClass(t, pool, noPrices, classBody(120*time.Hour, nil)); rec.Code != 409 || errorCode(t, rec) != "no_price" {
+			t.Errorf("%d %s, want 409 no_price", rec.Code, rec.Body)
+		}
+	})
 	t.Run("no max_seats: no cap", func(t *testing.T) {
 		rec := createClass(t, pool, cookie, classBody(144*time.Hour, map[string]any{"max_seats": nil}))
 		if rec.Code != http.StatusCreated {

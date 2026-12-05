@@ -50,12 +50,12 @@ func TestTeacherPrices(t *testing.T) {
 	}
 
 	// First save: three prices.
-	if rec := put(pricesBody("group/60/1=1500", "private/60/1=2500", "private/60/2=2000")); rec.Code != 200 || len(decodePrices(t, rec).Prices) != 3 {
+	if rec := put(pricesBody("group/45/1=1500", "private/45/1=2500", "private/45/2=2000")); rec.Code != 200 || len(decodePrices(t, rec).Prices) != 3 {
 		t.Fatalf("first save: %d %s", rec.Code, rec.Body)
 	}
 
 	// Second save: one unchanged, one changed, one left out.
-	rec := put(pricesBody("group/60/1=1500", "private/60/1=2700"))
+	rec := put(pricesBody("group/45/1=1500", "private/45/1=2700"))
 	got := decodePrices(t, rec).Prices
 	if rec.Code != 200 || len(got) != 2 || got[1].PricePerPersonCents != 2700 {
 		t.Fatalf("second save: %d %s", rec.Code, rec.Body)
@@ -86,7 +86,7 @@ func TestTeacherPrices(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer tx.Rollback(t.Context())
-		if cents, _, err = priceFor(t.Context(), tx, teacherID, "private", 60, 1); err != nil || cents != 2700 {
+		if cents, _, err = priceFor(t.Context(), tx, teacherID, "private", 45, 1); err != nil || cents != 2700 {
 			t.Errorf("priceFor: %d (err %v), want 2700", cents, err)
 		}
 	})
@@ -94,12 +94,12 @@ func TestTeacherPrices(t *testing.T) {
 	t.Run("refused, and nothing changes", func(t *testing.T) {
 		before := rows("true")
 		for name, body := range map[string]string{
-			"zero price":       pricesBody("group/60/1=0"),
-			"over $500":        pricesBody("group/60/1=50001"),
-			"90 minutes":       pricesBody("group/90/1=1500"),
-			"party of 5":       pricesBody("private/60/5=1500"),
-			"unknown kind":     pricesBody("course/60/1=1500"),
-			"listed twice":     pricesBody("group/60/1=1500", "group/60/1=1600"),
+			"zero price":       pricesBody("group/45/1=0"),
+			"over $500":        pricesBody("group/45/1=50001"),
+			"60 minutes":       pricesBody("group/60/1=1500"),
+			"party of 5":       pricesBody("private/45/5=1500"),
+			"unknown kind":     pricesBody("course/45/1=1500"),
+			"listed twice":     pricesBody("group/45/1=1500", "group/45/1=1600"),
 			"no list at all":   `{}`,
 			"an unknown field": `{"prices": [], "currency": "EUR"}`,
 		} {
@@ -129,7 +129,7 @@ func TestTeacherPricesRace(t *testing.T) {
 	pool := migratedSchemaPool(t, 4)
 	ctx := t.Context()
 	cookie, teacherID := newSignedInTeacher(t, pool)
-	if rec := send(pool, putTeacherPrices(pool), "PUT", "/teacher/prices", pricesBody("private/60/1=2500"), "", cookie); rec.Code != 200 {
+	if rec := send(pool, putTeacherPrices(pool), "PUT", "/teacher/prices", pricesBody("private/45/1=2500"), "", cookie); rec.Code != 200 {
 		t.Fatalf("setup: %d %s", rec.Code, rec.Body)
 	}
 
@@ -142,7 +142,7 @@ func TestTeacherPricesRace(t *testing.T) {
 		`SELECT 1 FROM teacher WHERE id = $1 FOR UPDATE`,
 		`UPDATE price_tier SET valid = tstzrange(lower(valid), now()) WHERE teacher_id = $1 AND valid @> now()`,
 		`INSERT INTO price_tier (id, teacher_id, kind, duration_minutes, party_size, price_per_person_cents, valid)
-		 VALUES ($2, $1, 'private', 60, 1, 2600, tstzrange(now(), NULL))`,
+		 VALUES ($2, $1, 'private', 45, 1, 2600, tstzrange(now(), NULL))`,
 	} {
 		args := []any{teacherID}
 		if strings.Contains(sql, "$2") {
@@ -155,7 +155,7 @@ func TestTeacherPricesRace(t *testing.T) {
 
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
-		done <- send(pool, putTeacherPrices(pool), "PUT", "/teacher/prices", pricesBody("private/60/1=2700"), "", cookie)
+		done <- send(pool, putTeacherPrices(pool), "PUT", "/teacher/prices", pricesBody("private/45/1=2700"), "", cookie)
 	}()
 	waitForLockWaiters(t, pool, 1)
 	if err := gate.Commit(ctx); err != nil {

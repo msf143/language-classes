@@ -42,7 +42,7 @@ func TestCleanMeetingLink(t *testing.T) {
 }
 
 func saveLink(pool *pgxpool.Pool, s student, link string) (int, string) {
-	body, _ := json.Marshal(teacherProfileDTO{DisplayName: "Gabriel", BreakMinutes: 5, OfferedLengths: []int{60}, MeetingLink: link})
+	body, _ := json.Marshal(teacherProfileDTO{DisplayName: "Gabriel", BreakMinutes: 5, OfferedLengths: []int{45}, MeetingLink: link})
 	rec := me(s, requireTeacher(pool, putTeacherProfile(pool)), "PUT", string(body), "")
 	return rec.Code, rec.Body.String()
 }
@@ -96,7 +96,7 @@ func TestMeetingLink(t *testing.T) {
 
 	t.Run("a new group class gets it", func(t *testing.T) {
 		body, _ := json.Marshal(map[string]any{"title": "New", "target_language": "es", "audience": "adults",
-			"date": time.Now().UTC().AddDate(0, 0, 20).Format("2006-01-02"), "from": "10:00", "duration_minutes": 60, "min_seats": 2})
+			"date": time.Now().UTC().AddDate(0, 0, 20).Format("2006-01-02"), "from": "10:00", "duration_minutes": 45, "min_seats": 2})
 		rec := me(teacher, requireTeacher(pool, createGroupClass(pool)), "POST", string(body), "")
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("%d %s", rec.Code, rec.Body)

@@ -219,7 +219,7 @@ then find the link in the log.
   gets back **50% of each dropped person's share** (same as a within-24h cancel), at the
   locked per-person price. The booking is not repriced.
 - **Availability:** teacher publishes blocks (e.g. Tue 9:00–12:00) and the lengths he offers
-  (`teacher.offered_durations`: 30, 45, 60). Bookable slots are computed on a 15-minute grid:
+  (`teacher.offered_durations`; since 2026-12-05 **every class is 45 minutes**: `allowedLengths` = {45}, migration 000019). Bookable slots are computed on a 15-minute grid:
   block minus existing sessions. **The teacher's break is inside the class** (the "50-minute hour",
   decided 2026-10-21): a class may end up to `teacher.buffer_minutes` (5) early, so classes sit back
   to back (7–8 PM and 8–9 PM). A session's `occupied` = `[starts_at, ends_at)`, no extra gap.
@@ -730,6 +730,13 @@ For what's already built, read the code and `git log`. Next, in order:
    → Join → `/#joined` toast; token dropped after joining or when the link is no good). Checked end to end in two
    headless browser sessions (payer books 2 seats, copies the link; friend opens it signed out, signs in, comes back,
    joins, sees "Paid by …" + Leave). **Step 9 done.**
+
+10. **The teacher's requests (2026-12-05)**, in order: [x] 1a only 45-minute classes (`allowedLengths` = {45} drives the
+   profile, prices, new classes; migration 000019: teachers offering private classes → {45}, column default {45}, prices for
+   other lengths closed (kept as history); seed at 45 only; the main page's Length buttons gone; test teachers made with
+   `newTeacher` keep {30,45,60} explicitly since booking reads lengths from the row); [ ] 1b a 15-minute gap after each
+   class (the whole hour must fit in an open block), starts on :00 / :30 only; replaces "the break is inside the class";
+   [ ] 2 teachers land on the teacher page after signing in; [ ] 3 weekly availability chart on the teacher page.
 
 Deliberately **not** building yet: a roles/permissions system (admins are one flag, see step 7), teacher payouts/splits, topics or
 levels on sessions, reviews, a message broker (the outbox table is the queue).

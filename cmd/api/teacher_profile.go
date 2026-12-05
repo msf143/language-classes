@@ -17,7 +17,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var allowedLengths = []int{30, 45, 60} // private-class lengths a teacher may offer (and price, step 7c)
+// The class lengths a teacher may offer, price and schedule: only 45 minutes
+// (decided 2026-12-05). The teacher page builds its choices from this list, so
+// bringing a length back is this one line (and the main page's length choice).
+var allowedLengths = []int{45}
 
 const (
 	maxNameChars        = 60
