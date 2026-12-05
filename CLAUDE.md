@@ -65,6 +65,7 @@ cmd/api/            main.go    server wiring, middleware, shared helpers (writeJ
                     bookings_seats.go private seats: add / remove (repriced > 24 h ahead, 50% back after)
                     bookings_join.go friends: seat links, preview, join, leave
                     teacher.go requireTeacher, /teacher/availability (publish, list, withdraw)
+                    teacher_week.go GET /teacher/week (the weekly chart's data: open + busy per day, in his zone)
                     teacher_profile.go GET/PUT /teacher/profile (name, bio EN/ES, break, offered lengths)
                     teacher_prices.go GET/PUT /teacher/prices (versioned price_tier rows)
                     teacher_classes.go POST /teacher/sessions (new group class), POST /teacher/sessions/{id}/cancel
@@ -743,7 +744,13 @@ For what's already built, read the code and `git log`. Next, in order:
    [x] 2 teachers land on the teacher page right after signing in
    (`state.justSignedIn`, set by the code, the link's `/#signed-in` and a passkey; `loadMe` sends a teacher (pending too) to
    teacher.html with `location.assign`; a waiting friend invitation still wins; later visits to the main page stay; a teacher
-   signing in by email skips the main page's welcome and passkey offer: he adds a passkey in My Account); [ ] 3 weekly availability chart on the teacher page.
+   signing in by email skips the main page's welcome and passkey offer: he adds a passkey in My Account); 3 weekly availability chart on the teacher page (days as columns,
+   half-hour cells: open green, not available grey, booked a third colour; tap to change; week arrows; copy to next weeks):
+   [x] 3a `GET /teacher/week?start=YYYY-MM-DD` (`cmd/api/teacher_week.go`; default this week's Monday; 7 days in his zone:
+   `open` = open blocks merged (`mergeTouching`), `busy` = his non-cancelled classes (occupied: class + gap), cut at midnight
+   by the pure `splitByDay` ("24:00" = to midnight; days from `time.Date`, so a 23/25-hour DST day is right); `now` = his
+   local date + time); [ ] 3b the chart, read-only; [ ] 3c tap to change (PUT the week: unchanged blocks kept, changed ones
+   withdrawn + new ones, one transaction); [ ] 3d copy to next weeks.
 
 Deliberately **not** building yet: a roles/permissions system (admins are one flag, see step 7), teacher payouts/splits, topics or
 levels on sessions, reviews, a message broker (the outbox table is the queue).
