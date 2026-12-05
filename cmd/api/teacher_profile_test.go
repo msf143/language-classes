@@ -31,7 +31,7 @@ func TestTeacherProfile(t *testing.T) {
 	}
 
 	start := decodeProfile(t, get())
-	if start.DisplayName != "Test" || start.BioEN != "" || start.BreakMinutes != 5 ||
+	if start.DisplayName != "Test" || start.BioEN != "" || start.BreakMinutes != 15 ||
 		!slices.Equal(start.AllowedLengths, []int{45}) || start.MaxBreakMinutes != 15 {
 		t.Errorf("defaults: %+v", start)
 	}

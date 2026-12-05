@@ -27,7 +27,7 @@ func (p *privateRequest) check() string {
 	case !isUUID(p.TeacherID):
 		return "private.teacher_id must be a teacher ID"
 	case p.StartsAt.IsZero() || !p.StartsAt.Equal(p.StartsAt.Truncate(slotGrid)):
-		return "private.starts_at must be a time on the quarter hour, from GET /private-slots"
+		return "private.starts_at must be on the hour or half hour, a time from GET /private-slots"
 	case p.DurationMinutes < 15 || p.DurationMinutes > 240:
 		return "private.duration_minutes must be the class length in minutes"
 	case !oneOf(p.TargetLanguage, "es", "en"):
@@ -50,6 +50,7 @@ func bookPrivateSession(ctx context.Context, pool *pgxpool.Pool, payerID, key st
 	p := req.Private
 	start := p.StartsAt
 	end := start.Add(time.Duration(p.DurationMinutes) * time.Minute)
+	var busyUntil time.Time // the class's end + the teacher's gap after it (set in step 3)
 
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		// 1-2. Lock the payer; seen this key before? Then it must be this same class.
@@ -79,6 +80,13 @@ func bookPrivateSession(ctx context.Context, pool *pgxpool.Pool, payerID, key st
 		} else if !active {
 			return notBookable("slot_unavailable", "this teacher isn't taking bookings")
 		}
+		// The class and his gap after it (teacher.buffer_minutes) must both
+		// fit inside his open time: the gap is his too.
+		var gapMinutes int
+		if err := tx.QueryRow(ctx, `SELECT buffer_minutes FROM teacher WHERE id = $1`, p.TeacherID).Scan(&gapMinutes); err != nil {
+			return err
+		}
+		busyUntil = end.Add(time.Duration(gapMinutes) * time.Minute)
 		var offered, enoughNotice, inside bool
 		err = tx.QueryRow(ctx, `
 			SELECT EXISTS (SELECT 1 FROM teacher
@@ -89,7 +97,7 @@ func bookPrivateSession(ctx context.Context, pool *pgxpool.Pool, payerID, key st
 			       COALESCE((SELECT range_agg(period) FROM availability_block
 			                 WHERE teacher_id = $1 AND status = 'open' AND period && tstzrange($2, $3))
 			                @> tstzrange($2, $3), false)`,
-			p.TeacherID, start, end, p.DurationMinutes).Scan(&offered, &enoughNotice, &inside)
+			p.TeacherID, start, busyUntil, p.DurationMinutes).Scan(&offered, &enoughNotice, &inside)
 		if err != nil {
 			return err
 		}
@@ -117,9 +125,10 @@ func bookPrivateSession(ctx context.Context, pool *pgxpool.Pool, payerID, key st
 			return err
 		}
 
-		// 6. Create the session. occupied = the class itself (the teacher's
-		//    break is inside it). If another class already holds any of this
-		//    time, the exclusion constraint refuses the insert: someone was faster.
+		// 6. Create the session. occupied = the class + the teacher's gap after
+		//    it. If another class already holds any of that time (its own gap
+		//    included), the exclusion constraint refuses the insert: someone was
+		//    faster, or the gap would run into the next class.
 		audience := "all" // a mix of ages, or friends still to come (any age)
 		switch {
 		case partySize > len(req.LearnerIDs):
@@ -132,9 +141,9 @@ func bookPrivateSession(ctx context.Context, pool *pgxpool.Pool, payerID, key st
 		_, err = tx.Exec(ctx, `
 			INSERT INTO session (id, teacher_id, kind, target_language, audience,
 			                     starts_at, ends_at, occupied, min_seats, max_seats, meeting_url)
-			VALUES ($1, $2, 'private', $3, $4, $5, $6, tstzrange($5, $6), 1, $7,
+			VALUES ($1, $2, 'private', $3, $4, $5, $6, tstzrange($5, $8), 1, $7,
 			        (SELECT meeting_link FROM teacher WHERE id = $2))`,
-			sessionID, p.TeacherID, p.TargetLanguage, audience, start, end, partySize)
+			sessionID, p.TeacherID, p.TargetLanguage, audience, start, end, partySize, busyUntil)
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == exclusionViolate {
 			return notBookable("slot_taken", "sorry, that time was just taken")

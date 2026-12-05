@@ -21,11 +21,13 @@ func newTeacher(t *testing.T, pool *pgxpool.Pool) string {
 	ctx := context.Background()
 	accountID, _ := newAccount(t, pool)
 	teacherID := newUUIDv7()
-	// Lengths spelled out: since migration 000019 the column's default is {45},
-	// but booking reads the lengths from this row and works the same for any of
-	// them, so these tests keep the lengths they were written with.
+	// Lengths and gap spelled out: since migrations 000019-20 the defaults are
+	// {45} and a 15-minute gap, but booking reads both from this row and works
+	// the same for any of them, so these tests keep the lengths they were written
+	// with and no gap. TestGapAfterClass tests the gap.
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO teacher (id, account_id, offered_durations) VALUES ($1, $2, '{30,45,60}')`, teacherID, accountID); err != nil {
+		INSERT INTO teacher (id, account_id, offered_durations, buffer_minutes)
+		VALUES ($1, $2, '{30,45,60}', 0)`, teacherID, accountID); err != nil {
 		t.Fatal(err)
 	}
 	retireWhenDone(t, pool, teacherID)

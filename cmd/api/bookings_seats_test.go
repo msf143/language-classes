@@ -119,7 +119,7 @@ func TestSeatsBeforeLock(t *testing.T) {
 func TestSeatsAfterLock(t *testing.T) {
 	pool := testPool(t)
 	teacher, _ := privateTeacher(t, pool)
-	soon := time.Now().UTC().Truncate(15 * time.Minute).Add(3 * time.Hour)
+	soon := time.Now().UTC().Truncate(slotGrid).Add(3 * time.Hour)
 	addBlock(t, pool, teacher, soon, soon.Add(2*time.Hour))
 	me := newStudent(t, pool, 10000, false)
 	b := decodeBooking(t, bookSeats(pool, me.cookie, newUUIDv7(), teacher, soon, 3, me.learners...)) // 3 × $17 = $51

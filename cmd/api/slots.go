@@ -29,14 +29,13 @@ func (a span) overlaps(b span) bool {
 	return a.start.Before(b.end) && b.start.Before(a.end)
 }
 
-// bookableStarts returns the times a class of the given length could start:
-//   - on the grid (every 15 minutes: :00, :15, :30, :45),
+// bookableStarts returns the times a class could start, where length is the
+// class plus the teacher's gap after it (45 + 15 = one hour):
+//   - on the grid (slotGrid: every 30 minutes, :00 and :30),
 //   - not before notBefore (now + the minimum notice),
-//   - with the whole class [start, start+length) inside the teacher's open
-//     blocks and not overlapping any busy span (his booked sessions).
-//
-// The teacher's break is inside each class (it may end a few minutes early),
-// so classes can sit back to back: no extra gap is added around busy spans.
+//   - with the whole [start, start+length) inside the teacher's open blocks
+//     and not overlapping any busy span (his booked sessions, each of which
+//     holds its own gap too: session.occupied).
 //
 // Pure arithmetic: no database, no clock. The database supplies the blocks and
 // busy spans, and still has the last word when someone books (the exclusion
@@ -88,14 +87,15 @@ func maxTime(a, b time.Time) time.Time {
 
 // teacherSlotsDTO is one teacher's bookable private-class times for one length.
 type teacherSlotsDTO struct {
-	TeacherID       string     `json:"teacher_id"`
-	TeacherName     string     `json:"teacher_name"`
-	TeacherPhotoID  *string    `json:"teacher_photo_id"` // shown at /photos/{id}; null = none
-	BioEN           string     `json:"bio_en"`           // "" = none
-	BioES           string     `json:"bio_es"`
-	DurationMinutes int        `json:"duration_minutes"`
-	Prices          []priceDTO `json:"prices"` // per person, by party size (1-4)
-	Slots           []slotDTO  `json:"slots"`
+	gap             time.Duration // his break after each class (teacher.buffer_minutes); not sent
+	TeacherID       string        `json:"teacher_id"`
+	TeacherName     string        `json:"teacher_name"`
+	TeacherPhotoID  *string       `json:"teacher_photo_id"` // shown at /photos/{id}; null = none
+	BioEN           string        `json:"bio_en"`           // "" = none
+	BioES           string        `json:"bio_es"`
+	DurationMinutes int           `json:"duration_minutes"`
+	Prices          []priceDTO    `json:"prices"` // per person, by party size (1-4)
+	Slots           []slotDTO     `json:"slots"`
 }
 
 type slotDTO struct {
@@ -162,7 +162,7 @@ func privateSlots(ctx context.Context, pool *pgxpool.Pool, minutes int, length t
 		        FROM price_tier p
 		        WHERE p.teacher_id = t.id AND p.kind = 'private'
 		          AND p.duration_minutes = $1 AND p.valid @> now()),
-		       now()
+		       now(), t.buffer_minutes
 		FROM teacher t JOIN account a ON a.id = t.account_id
 		WHERE t.status = 'active' AND $1 = ANY (t.offered_durations)
 		  AND EXISTS (SELECT 1 FROM price_tier p
@@ -176,10 +176,12 @@ func privateSlots(ctx context.Context, pool *pgxpool.Pool, minutes int, length t
 	var now time.Time
 	for rows.Next() {
 		ts := teacherSlotsDTO{DurationMinutes: minutes, Slots: []slotDTO{}}
-		if err := rows.Scan(&ts.TeacherID, &ts.TeacherName, &ts.TeacherPhotoID, &ts.BioEN, &ts.BioES, &ts.Prices, &now); err != nil {
+		var gapMinutes int
+		if err := rows.Scan(&ts.TeacherID, &ts.TeacherName, &ts.TeacherPhotoID, &ts.BioEN, &ts.BioES, &ts.Prices, &now, &gapMinutes); err != nil {
 			rows.Close()
 			return nil, err
 		}
+		ts.gap = time.Duration(gapMinutes) * time.Minute
 		teachers = append(teachers, ts)
 	}
 	rows.Close()
@@ -188,8 +190,9 @@ func privateSlots(ctx context.Context, pool *pgxpool.Pool, minutes int, length t
 	}
 
 	notBefore := maxTime(now.Add(privateMinNotice), from)
-	window := span{from, to.Add(length)} // a class starting just before "to" ends after it
 	for i := range teachers {
+		needs := length + teachers[i].gap   // the class and his gap after it
+		window := span{from, to.Add(needs)} // a class starting just before "to" ends after it
 		blocks, err := spans(ctx, pool, `
 			SELECT lower(period), upper(period) FROM availability_block
 			WHERE teacher_id = $1 AND status = 'open' AND period && tstzrange($2, $3)`,
@@ -205,7 +208,7 @@ func privateSlots(ctx context.Context, pool *pgxpool.Pool, minutes int, length t
 		if err != nil {
 			return nil, err
 		}
-		for _, t := range bookableStarts(blocks, busy, length, notBefore, slotGrid) {
+		for _, t := range bookableStarts(blocks, busy, needs, notBefore, slotGrid) {
 			if t.Before(to) {
 				teachers[i].Slots = append(teachers[i].Slots, slotDTO{t.UTC(), t.Add(length).UTC()})
 			}

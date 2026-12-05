@@ -102,7 +102,7 @@ func TestBookPrivate(t *testing.T) {
 		if kind != "private" || audience != "all" || !starts.Equal(at(19, 0)) || !ends.Equal(at(20, 0)) {
 			t.Errorf("session: %s %s %v-%v; want private, all (adult + child), occupied 19:00-20:00", kind, audience, starts, ends)
 		}
-		if got := slotStarts(t, pool, teacher, day); strings.Join(got, " ") != "20:00 20:15 20:30 20:45 21:00" {
+		if got := slotStarts(t, pool, teacher, day); strings.Join(got, " ") != "20:00 20:30 21:00" {
 			t.Errorf("slots after booking: %v; want 20:00 ... 21:00 (back to back right after)", got)
 		}
 
@@ -150,7 +150,7 @@ func TestBookPrivate(t *testing.T) {
 			{"a length he doesn't offer (20 min)", s, at(21, 0), 20, http.StatusConflict, "slot_unavailable"},
 			{"offered but no private price (30 min)", s, at(21, 0), 30, http.StatusConflict, "no_price"},
 			{"not enough credit", poor, at(21, 0), 60, http.StatusConflict, "insufficient_credit"},
-			{"not on the quarter hour", s, at(21, 10), 60, http.StatusBadRequest, ""},
+			{"not on the hour or half hour (21:15)", s, at(21, 15), 60, http.StatusBadRequest, ""},
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {

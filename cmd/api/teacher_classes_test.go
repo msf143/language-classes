@@ -72,7 +72,7 @@ func TestCreateGroupClass(t *testing.T) {
 	json.Unmarshal(rec.Body.Bytes(), &created)
 	if n := count(t, pool, `
 		SELECT count(*) FROM session WHERE id = $1 AND teacher_id = $2 AND kind = 'group' AND status = 'scheduled'
-		  AND ends_at = starts_at + interval '45 minutes' AND occupied = tstzrange(starts_at, ends_at)
+		  AND ends_at = starts_at + interval '45 minutes' AND occupied = tstzrange(starts_at, ends_at + interval '15 minutes')
 		  AND min_seats = 2 AND max_seats = 8 AND title = 'Conversación'
 		  AND extract(hour FROM starts_at AT TIME ZONE 'America/Bogota') = $3`,
 		created.ID, teacherID, created.StartsAt.In(mustZone("America/Bogota")).Hour()); n != 1 {

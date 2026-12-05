@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	slotGrid         = 15 * time.Minute // blocks and slots start and end on a quarter hour
+	slotGrid         = 30 * time.Minute // classes and blocks start (and blocks end) on the hour or half hour
 	maxBlockLength   = 12 * time.Hour
 	maxRepeatWeeks   = 12
 	exclusionViolate = "23P01" // Postgres error code: an EXCLUDE constraint said no
@@ -104,7 +104,7 @@ func (p *publishRequest) check(now time.Time) string {
 	case p.EndsAt.Sub(p.StartsAt) > maxBlockLength:
 		return "a block can be at most 12 hours long"
 	case !p.StartsAt.Equal(p.StartsAt.Truncate(slotGrid)) || !p.EndsAt.Equal(p.EndsAt.Truncate(slotGrid)):
-		return "blocks start and end on a quarter hour (:00, :15, :30, :45)"
+		return "blocks start and end on the hour or half hour (:00, :30)"
 	case p.RepeatWeeks < 1 || p.RepeatWeeks > maxRepeatWeeks:
 		return "repeat_weeks must be between 1 and 12"
 	}

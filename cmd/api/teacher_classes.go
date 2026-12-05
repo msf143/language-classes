@@ -51,6 +51,8 @@ func (c *newGroupClass) check(loc *time.Location, now time.Time) string {
 		return `audience must be "adults", "kids" or "all"`
 	case err != nil:
 		return `date and from look like {"date": "2026-11-03", "from": "18:00"}`
+	case !c.startsAt.Equal(c.startsAt.Truncate(slotGrid)):
+		return "classes start on the hour or half hour (:00, :30)"
 	case !slices.Contains(allowedLengths, c.DurationMinutes):
 		return fmt.Sprintf("duration_minutes must be one of %v", allowedLengths)
 	case c.MinSeats < groupMinStudents:
@@ -99,8 +101,10 @@ func createGroupClass(pool *pgxpool.Pool) http.HandlerFunc {
 			_, err := tx.Exec(r.Context(), `
 				INSERT INTO session (id, teacher_id, kind, target_language, audience, title,
 				                     starts_at, ends_at, occupied, min_seats, max_seats, meeting_url)
-				VALUES ($1, $2, 'group', $3, $4, $5, $6, $7, tstzrange($6, $7), $8, $9,
-				        (SELECT meeting_link FROM teacher WHERE id = $2))`,
+				-- occupied = the class + his gap after it (teacher.buffer_minutes).
+				VALUES ($1, $2, 'group', $3, $4, $5, $6, $7,
+				        tstzrange($6, $7::timestamptz + (SELECT buffer_minutes FROM teacher WHERE id = $2) * interval '1 minute'),
+				        $8, $9, (SELECT meeting_link FROM teacher WHERE id = $2))`,
 				id, teacherID, c.TargetLanguage, c.Audience, c.Title, c.startsAt, ends, c.MinSeats, c.MaxSeats)
 			return err
 		})

@@ -28,8 +28,8 @@ INSERT INTO learner (id, account_id, display_name, native_language, is_minor) VA
   ('01900000-0000-7000-8000-0000000000c3', '01900000-0000-7000-8000-000000000002', 'Sofía', 'en', true)
 ON CONFLICT (id) DO NOTHING;
 
--- Sessions. occupied = start .. end: the teacher's break is inside the class (it may end up
--- to 5 minutes early), so classes can sit back to back.
+-- Sessions. occupied = start .. end + 15 minutes: the class and the teacher's gap after
+-- it (teacher.buffer_minutes, migration 000020).
 -- Keep every session's hour distinct: on a re-run, rows move one at a time and the
 -- no-double-booking constraint checks each move, so a shared hour on different days
 -- could collide with another row's old slot.
@@ -37,7 +37,7 @@ INSERT INTO session (id, teacher_id, kind, target_language, audience, title,
                      starts_at, ends_at, occupied, min_seats, max_seats, status, cancel_reason)
 SELECT v.id::uuid, '01900000-0000-7000-8000-0000000000a1', v.kind, v.lang, v.audience, v.title,
        t.starts, t.starts + v.mins * interval '1 minute',
-       tstzrange(t.starts, t.starts + v.mins * interval '1 minute'),
+       tstzrange(t.starts, t.starts + (v.mins + 15) * interval '1 minute'),
        v.min_seats, v.max_seats, v.status, v.reason
 FROM (VALUES
   -- id                                      kind       lang  audience  title                                   day hour mins min max   status       reason
@@ -60,7 +60,7 @@ WHERE NOT EXISTS (
   SELECT 1 FROM session o
   WHERE o.teacher_id = '01900000-0000-7000-8000-0000000000a1' AND o.id <> v.id::uuid
     AND o.status <> 'cancelled'
-    AND o.occupied && tstzrange(t.starts, t.starts + v.mins * interval '1 minute')
+    AND o.occupied && tstzrange(t.starts, t.starts + (v.mins + 15) * interval '1 minute')
 )
 ON CONFLICT (id) DO UPDATE SET   -- EXCLUDED = the row this INSERT tried to add
   starts_at     = EXCLUDED.starts_at,

@@ -219,12 +219,11 @@ then find the link in the log.
   gets back **50% of each dropped person's share** (same as a within-24h cancel), at the
   locked per-person price. The booking is not repriced.
 - **Availability:** teacher publishes blocks (e.g. Tue 9:00–12:00) and the lengths he offers
-  (`teacher.offered_durations`; since 2026-12-05 **every class is 45 minutes**: `allowedLengths` = {45}, migration 000019). Bookable slots are computed on a 15-minute grid:
-  block minus existing sessions. **The teacher's break is inside the class** (the "50-minute hour",
-  decided 2026-10-21): a class may end up to `teacher.buffer_minutes` (5) early, so classes sit back
-  to back (7–8 PM and 8–9 PM). A session's `occupied` = `[starts_at, ends_at)`, no extra gap.
-  Shown to students wherever they book (and on the policies page): "Classes may end up to 5 minutes
-  early, so the teacher can take a short break between classes."
+  (`teacher.offered_durations`; since 2026-12-05 **every class is 45 minutes**: `allowedLengths` = {45}, migration 000019). Bookable slots are computed on a **30-minute grid** (`slotGrid`: classes and blocks start on :00 / :30): block
+  minus existing sessions. **A gap after each class** (decided 2026-12-05, replacing the October "break inside the class"):
+  `teacher.buffer_minutes` (15, migration 000020) to rest and prepare; a session's `occupied` = `[starts_at, ends_at + gap)`,
+  so the exclusion constraint keeps the gap free, and a private time needs the class **and** the gap inside an open block
+  (45 + 15 = one hour). Sessions booked before keep the `occupied` they were given.
 - **Pricing** varies by kind × duration × party size only (`price_tier`, versioned by validity window).
 - **The account holder is always on their own account (decided 2026-10-25):** their own learner
   (`learner.is_account_holder`, migration 000010, one per account) can be renamed but not removed; to book only
@@ -734,8 +733,11 @@ For what's already built, read the code and `git log`. Next, in order:
 10. **The teacher's requests (2026-12-05)**, in order: [x] 1a only 45-minute classes (`allowedLengths` = {45} drives the
    profile, prices, new classes; migration 000019: teachers offering private classes → {45}, column default {45}, prices for
    other lengths closed (kept as history); seed at 45 only; the main page's Length buttons gone; test teachers made with
-   `newTeacher` keep {30,45,60} explicitly since booking reads lengths from the row); [ ] 1b a 15-minute gap after each
-   class (the whole hour must fit in an open block), starts on :00 / :30 only; replaces "the break is inside the class";
+   `newTeacher` keep {30,45,60} explicitly since booking reads lengths from the row); 1b gap + half hours: [x] 1b-1 server
+   (`slotGrid` 30 min; `occupied` = class + `buffer_minutes`; private: class + gap inside a block; group classes on :00/:30
+   with the gap; migration 000020 gap 15 for every teacher, default 15; seed; time inputs step 30 min; `TestGapAfterClass`,
+   checked to fail without the gap; test teachers from `newTeacher` have gap 0 explicitly); [ ] 1b-2 the words (the "may end
+   early" sentence on pages, emails and policies; the profile's break label; the lone "45 min" box);
    [ ] 2 teachers land on the teacher page after signing in; [ ] 3 weekly availability chart on the teacher page.
 
 Deliberately **not** building yet: a roles/permissions system (admins are one flag, see step 7), teacher payouts/splits, topics or
