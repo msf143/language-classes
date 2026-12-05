@@ -749,7 +749,12 @@ For what's already built, read the code and `git log`. Next, in order:
    [x] 3a `GET /teacher/week?start=YYYY-MM-DD` (`cmd/api/teacher_week.go`; default this week's Monday; 7 days in his zone:
    `open` = open blocks merged (`mergeTouching`), `busy` = his non-cancelled classes (occupied: class + gap), cut at midnight
    by the pure `splitByDay` ("24:00" = to midnight; days from `time.Date`, so a 23/25-hour DST day is right); `now` = his
-   local date + time); [ ] 3b the chart, read-only; [ ] 3c tap to change (PUT the week: unchanged blocks kept, changed ones
+   local date + time); [x] 3b the chart, read-only (`renderWeek` in teacher.js, top of
+   My Availability: arrows ‹ ›, "Dec 7 – 13" via `formatRange`; CSS grid, time column + 7 days `minmax(5.5rem, 1fr)`, rows
+   6 AM-11 PM stretched to fit anything outside; cell open = the whole half hour inside an open span, booked = any class
+   touches it (booked wins), past faded; text comparisons of "HH:MM"; on a phone ~3 days + sideways scroll, today scrolled
+   into view after each load; a late answer for a week no longer shown is dropped; dark-theme colours `--open`,
+   `--closed-soft`; checked in headless Chrome: desktop, phone (es), dark); [ ] 3c tap to change (PUT the week: unchanged blocks kept, changed ones
    withdrawn + new ones, one transaction); [ ] 3d copy to next weeks.
 
 Deliberately **not** building yet: a roles/permissions system (admins are one flag, see step 7), teacher payouts/splits, topics or

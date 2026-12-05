@@ -11,6 +11,8 @@
   --es: #b45309;  --es-soft: #fef3c7;
   --en: #1d4ed8;  --en-soft: #dbeafe;
   --danger: #b91c1c; --danger-soft: #fee2e2;
+  --open: #15803d; --open-soft: #dcfce7;   /* the weekly chart: open for private classes */
+  --closed-soft: #f1efea;                  /* the weekly chart: not available */
   --radius: 14px;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.04);
 }
@@ -33,6 +35,8 @@
     --es: #fbbf24;  --es-soft: #3a2f12;
     --en: #93c5fd;  --en-soft: #172a46;
     --danger: #fca5a5; --danger-soft: #3b1717;
+    --open: #4ade80; --open-soft: #133222;
+    --closed-soft: #24272c;
     --shadow: none;
   }
 }
@@ -426,3 +430,41 @@ a.link { color: var(--accent); font-weight: 600; text-decoration: none; }
 .passkey-signin { margin-bottom: 0.75rem; }
 .passkey-signin .btn-primary { width: 100%; }
 .passkey-signin p { margin: 0.75rem 0 0; }
+
+/* ---------- the teacher's weekly chart ---------- */
+/* A grid: a time column, then one column per day, one row per half hour.
+   On a phone the columns keep a minimum width, so about three days fit and the
+   rest scroll sideways; the time column stays put (position: sticky).
+   minmax(5.5rem, 1fr), not max-content: a long class title must be cut short
+   (ellipsis), never widen its day. */
+.week-chart { margin: 12px 0 20px; }
+.week-nav { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.week-range { font-weight: 600; min-width: 10rem; text-align: center; }
+.week-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.week-grid {
+  display: grid;
+  grid-template-columns: 3.75rem repeat(7, minmax(5.5rem, 1fr));
+  min-width: calc(3.75rem + 7 * 5.5rem);
+  font-size: 0.75rem;
+}
+.week-head { padding: 6px 4px; text-align: center; font-weight: 600; line-height: 1.25;
+  background: var(--surface); border-bottom: 1px solid var(--border); }
+.week-head span { display: block; }
+.week-head .week-daynum { font-size: 1rem; }
+.week-head.is-today { color: var(--accent); }
+.week-time { position: sticky; left: 0; z-index: 1; background: var(--surface); color: var(--muted);
+  padding: 0 6px; text-align: right; line-height: 22px; white-space: nowrap; }
+.week-corner { position: sticky; left: 0; z-index: 2; background: var(--surface); border-bottom: 1px solid var(--border); }
+.week-cell { height: 22px; background: var(--closed-soft); border-left: 1px solid var(--surface);
+  border-top: 1px solid var(--surface); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  padding: 0 4px; line-height: 21px; }
+.week-cell.is-hour { border-top-color: var(--border); }
+.week-cell.is-open { background: var(--open-soft); box-shadow: inset 3px 0 0 var(--open); }
+.week-cell.is-busy { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); color: var(--text); }
+.week-cell.is-past { opacity: 0.45; }
+.week-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; padding: 0; margin: 8px 0 0;
+  font-size: 0.85rem; color: var(--muted); }
+.week-legend li { display: flex; align-items: center; gap: 6px; }
+.swatch { width: 14px; height: 14px; border-radius: 3px; background: var(--closed-soft); border: 1px solid var(--border); }
+.swatch.is-open { background: var(--open-soft); border-color: var(--open); }
+.swatch.is-busy { background: var(--accent-soft); border-color: var(--accent); }

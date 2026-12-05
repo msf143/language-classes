@@ -101,6 +101,24 @@
       <section class="teacher-section">
         <h2 data-i18n="myAvailability"></h2>
         <p class="muted" data-i18n="availabilityHint"></p>
+
+        <!-- The week at a glance: days as columns, half-hour rows (teacher.js renderWeek). -->
+        <div class="week-chart">
+          <div class="week-nav">
+            <button type="button" class="btn-secondary btn-small" data-action="week-prev" id="week-prev">‹</button>
+            <span id="week-range" class="week-range"></span>
+            <button type="button" class="btn-secondary btn-small" data-action="week-next" id="week-next">›</button>
+          </div>
+          <div id="week-scroll" class="week-scroll">
+            <div id="week-grid" class="week-grid"></div>
+          </div>
+          <ul class="week-legend">
+            <li><span class="swatch is-open"></span><span data-i18n="weekOpen"></span></li>
+            <li><span class="swatch"></span><span data-i18n="weekClosed"></span></li>
+            <li><span class="swatch is-busy"></span><span data-i18n="weekBooked"></span></li>
+          </ul>
+        </div>
+
         <ul id="block-list" class="block-list"></ul>
 
         <!-- Times are typed in the teacher's own time zone; the server converts them. -->

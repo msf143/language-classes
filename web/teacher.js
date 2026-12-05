@@ -23,6 +23,10 @@ const state = {
   creatingClass: false,     // a new-class request is on its way
   classError: null,         // { key, requestId? } when the last create failed
   cancelClass: { open: false, id: null, status: "idle", error: null },   // the confirm dialog
+  // The weekly chart: GET /teacher/week. start = the week shown ("2026-12-07";
+  // null = let the server pick this week); toToday = scroll today into view
+  // after each load (on a phone only ~3 days fit).
+  week: { start: null, data: null, error: null, toToday: false },
 };
 
 const statusEl = document.querySelector("#status");
@@ -60,6 +64,7 @@ async function loadSchedule() {
   const [blocks, classes] = await Promise.all([
     api("GET", "/teacher/availability"),
     api("GET", "/teacher/sessions"),
+    loadWeek(),   // the chart too; its own error shows inside the chart
   ]);
   if (!blocks.ok || !classes.ok) {
     state.status = "error";
@@ -70,6 +75,31 @@ async function loadSchedule() {
     state.status = "ready";
   }
   render();
+}
+
+// The week the chart shows. Arrows clicked quickly can send several requests;
+// an answer for a week that's no longer the one asked for is dropped, so a slow
+// earlier answer can't overwrite a later one.
+async function loadWeek() {
+  const asked = state.week.start;
+  const res = await api("GET", "/teacher/week" + (asked ? `?start=${asked}` : ""));
+  if (asked !== state.week.start) return;
+  if (res.ok) {
+    state.week.toToday = true;   // a new week: scroll to today, or to its start
+    state.week.data = res.data;
+    state.week.start = res.data.start;
+    state.week.error = null;
+  } else {
+    state.week.error = { requestId: res.requestId };
+  }
+  render();
+}
+
+// "2026-12-07" + n days. Date.UTC does the calendar (month ends, leap years);
+// UTC, so no time zone can shift the date.
+function addDays(date, n) {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
 // Publish what the form says. FormData reads the inputs as typed (the form owns them).
@@ -422,6 +452,7 @@ function render() {
   renderPhoto();
   renderProfile();
   renderPrices();
+  renderWeek();
   renderBlocks();
   renderAddForm();
   renderClasses();
@@ -440,6 +471,102 @@ function renderStatus() {
     statusEl.append(h("p", {}, messages.signedOut), h("a", { class: "link", href: "/#signin" }, t("signIn")));
   } else {
     statusEl.textContent = messages[state.status] ?? "";
+  }
+}
+
+// ---------- the weekly chart ----------
+
+// "09:30" → 570 minutes, and back. The server's times are zero-padded clock
+// strings in the teacher's zone, so they can also be compared as text.
+const toMinutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+const toHHMM = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+
+// A date string as a moment Intl can format: midnight UTC that day. Formatted
+// with timeZone UTC too, so no zone can move it: the string is already the
+// teacher's date.
+function utcOf(date) {
+  const [y, m, d] = date.split("-").map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+const dateText = (date, options) =>
+  new Intl.DateTimeFormat(state.uiLang, { ...options, timeZone: "UTC" }).format(utcOf(date));
+const hourText = (min) => new Intl.DateTimeFormat(state.uiLang, { hour: "numeric", hour12: true, timeZone: "UTC" })
+  .format(Date.UTC(2000, 0, 1, min / 60));
+
+// Rows from 6 AM to 11 PM, stretched to the whole hour around anything earlier
+// or later that week, so no open time or class is ever cut off.
+function weekRows(days) {
+  let first = 6 * 60, last = 23 * 60;
+  for (const d of days) {
+    for (const s of [...d.open, ...d.busy]) {
+      first = Math.min(first, Math.floor(toMinutes(s.from) / 60) * 60);
+      last = Math.max(last, Math.ceil(toMinutes(s.to) / 60) * 60);
+    }
+  }
+  const rows = [];
+  for (let m = first; m < last; m += 30) rows.push(m);
+  return rows;
+}
+
+// One cell: a half hour [from, to) of one day. Open when the whole half hour
+// is inside an open span; booked when any class touches it (booked wins: a
+// class inside open time is still a class). The class's name goes in the
+// cell where it starts, or in the top row if it started earlier.
+function weekCell(day, from, to, isTopRow, now) {
+  const open = day.open.some((s) => s.from <= from && to <= s.to);
+  const busy = day.busy.find((b) => b.from < to && from < b.to);
+  const past = day.date < now.date || (day.date === now.date && to <= now.time);
+  const cls = ["week-cell"];
+  if (from.endsWith(":00")) cls.push("is-hour");
+  if (busy) cls.push("is-busy"); else if (open) cls.push("is-open");
+  if (past) cls.push("is-past");
+  let label = "";
+  if (busy && (busy.from >= from || isTopRow)) {
+    label = busy.kind === "group" ? (busy.title ?? "") : t("weekPrivate");
+  }
+  return h("div", { class: cls.join(" "), title: label || null }, label);
+}
+
+function renderWeek() {
+  const grid = document.querySelector("#week-grid");
+  const prev = document.querySelector("#week-prev"), next = document.querySelector("#week-next");
+  prev.setAttribute("aria-label", t("weekPrev")); prev.title = t("weekPrev");
+  next.setAttribute("aria-label", t("weekNext")); next.title = t("weekNext");
+  if (state.week.error) {
+    grid.replaceChildren(h("p", { class: "form-error" }, t("weekLoadError"), " ",
+      h("span", { class: "ref" }, `${t("reference")}: ${state.week.error.requestId}`)));
+    return;
+  }
+  const w = state.week.data;
+  if (!w) return;
+  const days = w.days;
+  // "Dec 7 – 13" / "7–13 dic": formatRange leaves out what both ends share.
+  document.querySelector("#week-range").textContent =
+    new Intl.DateTimeFormat(state.uiLang, { month: "short", day: "numeric", timeZone: "UTC" })
+      .formatRange(utcOf(days[0].date), utcOf(days[6].date));
+
+  const rows = weekRows(days);
+  const cells = [h("div", { class: "week-corner" })];
+  for (const d of days) {
+    cells.push(h("div", { class: "week-head" + (d.date === w.now.date ? " is-today" : ""), "data-date": d.date },
+      h("span", {}, dateText(d.date, { weekday: "short" })),
+      h("span", { class: "week-daynum" }, dateText(d.date, { day: "numeric" }))));
+  }
+  for (const m of rows) {
+    const from = toHHMM(m), to = toHHMM(m + 30);
+    cells.push(h("div", { class: "week-time" }, m % 60 === 0 ? hourText(m) : ""));
+    for (const d of days) cells.push(weekCell(d, from, to, m === rows[0], w.now));
+  }
+  grid.replaceChildren(...cells);
+
+  // After each load: today's column in view if it's this week, else the
+  // week's start (it matters on a phone, where only ~3 days fit). Not on other
+  // renders, so switching language doesn't move what he's looking at.
+  if (state.week.toToday) {
+    state.week.toToday = false;
+    const today = grid.querySelector(".week-head.is-today");
+    document.querySelector("#week-scroll").scrollLeft =
+      today ? today.offsetLeft - grid.querySelector(".week-corner").offsetWidth : 0;
   }
 }
 
@@ -523,6 +650,11 @@ document.addEventListener("click", (e) => {
   if (handleLangClick(e)) return render();
   const action = e.target.closest("[data-action]")?.dataset.action;
   if (action === "withdraw") withdraw(e.target.closest("[data-block-id]").dataset.blockId);
+  if (action === "week-prev" || action === "week-next") {
+    if (!state.week.start) return;
+    state.week.start = addDays(state.week.start, action === "week-prev" ? -7 : 7);
+    loadWeek();
+  }
   if (action === "remove-photo" && !state.photoBusy) removePhoto();
   if (action === "cancel-class") openCancelClass(e.target.closest("[data-class-id]").dataset.classId);
   if (action === "close-cancel-class") { state.cancelClass.open = false; render(); }
